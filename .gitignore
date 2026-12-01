@@ -1,0 +1,13 @@
+# 依赖（本项目把 kiwi-schema 放在 vendor/，不用 npm install）
+node_modules/
+
+# 构建产物
+build/
+dist/
+.runtime/
+*.exe
+
+# 运行时生成
+解析结果/
+*.log
+.DS_Store

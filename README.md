@@ -1,0 +1,245 @@
+# Figma .fig 解析工作台（fig-studio）
+
+把 Figma 本地保存的 **`.fig` 文件** 拖进界面，直接得到：
+
+- **设计标准**：命名色板、高频色、文字颜色、字体规格（字族/字重/字号/行高/字距）、圆角、阴影、描边、变量
+- **组件清单**：每个组件的缩略预览、尺寸、被实例化次数、内含文案、变体、文件夹分组
+- **页面预览**：稿子里自带整页截图的直接看原图；没有截图的按节点树近似渲染成 HTML
+- **图层结构**：完整节点树，可在预览里高亮定位
+- **图片资源**：全部内嵌图片的尺寸、体积、引用关系
+- **一键导出**：`提炼.md`、结构化 JSON、节点树、图片、可双击打开的离线 `预览.html`
+
+全程离线：文件只在本机解析，不上传、不需要 Figma 账号、不联网。
+
+![概览](docs/screenshots/01-overview.png)
+
+![页面预览](docs/screenshots/05-saint-preview.png)
+
+---
+
+## 一、直接用（推荐）
+
+### 方式 A：单文件 exe
+
+双击 **`dist\Figma解析工作台.exe`** → 直接打开应用窗口，把 `.fig` 拖进去即可。
+
+- 也可以把 `.fig` **拖到 exe 上**，启动即解析
+- 首次启动会在 exe 旁边解压一个 `.runtime\` 目录（内部运行时，约 99 MB），之后秒开；删掉它会自动重建
+- 不需要安装 Node、不需要联网、不需要管理员权限
+- 解析结果默认输出到：`<exe 所在目录>\解析结果\<文件名>_解析\`
+
+### 方式 B：安装到桌面 / 开始菜单
+
+双击 **`安装到开始菜单.cmd`**：会把 exe 复制到 `%LOCALAPPDATA%\Programs\Figma解析工作台\`，并在桌面和开始菜单创建「Figma解析工作台」快捷方式（当前用户，不需要管理员）。
+
+卸载：双击 **`卸载.cmd`**（只删程序，不碰你的 `.fig`）。
+
+### 方式 C：源码运行（开发/改代码）
+
+需要 Node.js 22+（用到内置 zstd 解压）：
+
+```powershell
+cd fig-studio
+node src/server.js               # 打开 http://127.0.0.1:7788
+node src/server.js --port 8899   # 换端口（被占用会自动顺延）
+node src/server.js --out "D:\我的解析输出"
+node src/server.js "D:\某文件.fig"   # 启动时直接解析
+```
+
+也可以双击 `启动工作台(开发模式).cmd`。
+
+---
+
+## 二、打包单文件 exe
+
+双击 **`生成exe.cmd`**，或者：
+
+```powershell
+npm run build
+# 等价于 node scripts/build.js
+```
+
+产物：`dist\Figma解析工作台.exe`（约 99 MB，单文件，内含 Node 运行时 + 前端资源 + 内置图标）。
+
+打包原理（不需要联网、不需要 npm install）：
+
+1. `scripts/bundle.js` 把 `src/**` + `vendor/kiwi-schema` + `src/public/**` 打成一个自包含的 `build/app.cjs`
+2. 用 Node 自带的 **SEA**（Single Executable Application）生成 `build/fig-studio.exe`
+3. 用纯 JS 画图标，生成 C# 启动器源码
+4. 用 Windows 自带的 `csc.exe`（.NET Framework 4.x）把运行时作为资源嵌入，编译成 **GUI 程序**（无控制台窗口）
+
+首次启动解压运行时、后台启动本地服务、调起浏览器/Edge 应用窗口，全部由启动器完成。
+
+---
+
+## 三、界面里有什么
+
+| 页面 | 内容 |
+| --- | --- |
+| 概览 | 文件信息、节点/页面/组件/颜色统计、页面列表、节点类型分布 |
+| 页面预览 | 桌面/移动/组件筛选；稿子自带截图显示原图，否则按节点树渲染；点开可缩放、新窗口打开 |
+| 设计标准 | 色板、字体规格、圆角、阴影、描边、变量；可复制成 CSS 变量 / JSON |
+| 组件 | 组件缩略预览、尺寸、使用次数、文案、变体，按文件夹分组、可搜索 |
+| 图层结构 | 完整节点树 + 搜索，点节点看属性，可在预览里高亮 |
+| 图片资源 | 缩略图、尺寸、体积、引用次数，可筛未引用 |
+| 原始数据 | 提炼.md / outline.txt / screens-text.md / JSON / schema.txt 在线查看和下载 |
+
+### 导出产物
+
+`解析结果\<文件名>_解析\`：
+
+| 文件 | 内容 |
+| --- | --- |
+| `预览.html` | 双击就能看所有画板（截图或近似渲染，离线，图片相对路径） |
+| `截图.html` | 稿子自带的整页截图总览 |
+| `提炼.md` | 设计标准 / 组件 / 页面 / 资源，一页看完 |
+| `report.md` | 解析概览 |
+| `设计标准.json` / `组件.json` / `页面.json` / `资源.json` | 结构化数据 |
+| `outline.txt` | 完整节点树（含累乘后的绝对坐标） |
+| `screens-text.md` | 按页面与画板分组的全部文案 |
+| `export.json` | 完整文档 JSON（去掉二进制大字段） |
+| `schema.txt` | 从 `.fig` 里提取的 Kiwi Schema |
+| `images/` | 原样导出的全部图片（SHA-1 命名） |
+| `screens/desktop|mobile/` | 稿子自带整页截图，按编号重命名 |
+
+---
+
+## 四、命令行（不打开界面）
+
+```powershell
+# 解码：节点树 / 文案 / 图片 / JSON（产物和以前一样）
+node src/cli/fig-decode.js "D:\某文件.fig" "D:\输出目录"
+
+# 在解码产物上再做一轮提炼（截图分名 / 设计令牌 / 组件清单）
+node src/cli/analyze.js "D:\输出目录"
+```
+
+或者把 `.fig` 拖到 **`命令行解析.cmd`** 上。
+
+---
+
+## 五、预览是怎么实现的（为什么叫“近似渲染”）
+
+`.fig` 是 Figma 的私有格式，本地没有官方渲染器。这里不依赖 Figma，把节点树直接翻译成 HTML/CSS：
+
+| Figma 里的东西 | 渲染方式 |
+| --- | --- |
+| 坐标 / 旋转 / 缩放 | `transform` 2×3 矩阵逐层嵌套 |
+| 纯色 / 渐变填充 | CSS background（线性/径向/角度渐变按矩阵算角度、圆心） |
+| 图片填充 | CSS background-image + `FILL/FIT/CROP/STRETCH/TILE` 映射 |
+| 圆角 / 描边 / 阴影 | border-radius / border·outline / box-shadow |
+| 文字 | 字族、字重、字号、行高、字距、对齐、大小写、下划线 |
+| 图标（VECTOR / BOOLEAN_OPERATION） | 解 `fillGeometry` / `strokeGeometry` 的二进制命令流 → **SVG path**；只有矢量网络的做兜底解码 |
+| 组件实例（INSTANCE） | 按 symbolID 展开组件定义，套用文字/图片/尺寸覆盖（支持嵌套覆盖） |
+| 稿子自带的整页截图 | 直接显示原图，最准 |
+
+已知取舍：字体用系统字体近似（Avenir Next / Rubik 等不一定有）；遮罩、混合模式、复杂排版为近似；个别只有矢量网络的文件会略有偏差。要 100% 还原，看稿子自带的整页截图。
+
+---
+
+## 六、目录结构
+
+```
+fig-studio/
+├─ dist/                         构建产物（Figma解析工作台.exe）
+├─ src/
+│  ├─ server.js                  本地服务：上传/解析/预览/导出
+│  ├─ lib/
+│  │  ├─ fig-decode.js           解码核心：ZIP / fig-kiwi / 节点树 / 产物
+│  │  ├─ fig-core.js             解码封装：索引、图片、颜色、几何小工具
+│  │  ├─ svg-path.js             矢量几何 → SVG path
+│  │  ├─ analyze.js              设计标准 / 组件 / 页面 / 资源提炼
+│  │  └─ render.js               节点树 → HTML/CSS 近似渲染
+│  ├─ cli/
+│  │  ├─ fig-decode.js           命令行解码入口
+│  │  └─ analyze.js              命令行提炼入口
+│  └─ public/                    前端（原生 JS，零依赖）
+├─ scripts/
+│  ├─ bundle.js                  打成一个 app.cjs
+│  ├─ build.js                   一键生成单文件 exe
+│  ├─ install.ps1 / uninstall.ps1
+├─ vendor/kiwi-schema/           唯一依赖，已内置（MIT），离线可用
+├─ test/smoke.js                 冒烟测试（npm test）
+├─ docs/screenshots/             界面截图
+├─ 生成exe.cmd / 安装到开始菜单.cmd / 卸载.cmd
+├─ 启动工作台(开发模式).cmd / 命令行解析.cmd
+└─ package.json
+```
+
+---
+
+## 七、开发 / 测试
+
+```powershell
+npm test                 # 冒烟测试：解码 → 提炼 → 渲染 → Markdown
+npm run bundle           # 只生成 build/app.cjs
+npm run build            # 生成 dist 单文件 exe
+```
+
+测试会自动找上层目录 `设计稿\` 或 `UI设计\` 里的示例 `.fig`；也可以用环境变量指定：
+
+```powershell
+$env:FIG_TEST_FILE = "D:\test.fig"; npm test
+```
+
+依赖只有一个 [kiwi-schema](https://github.com/nicbarker/kiwi-schema)（Kiwi 序列化格式的公开实现，MIT），已放在 `vendor/`，**不需要 npm install**。
+
+---
+
+## 八、技术备忘：`.fig` 到底是什么
+
+`.fig` 外层是 **ZIP**：`canvas.fig`（文档载荷）、`meta.json`、`thumbnail.png`、`images/<sha1>`。
+
+`canvas.fig` 是 Figma 自研的 **fig-kiwi**：
+
+```
+偏移 0    8 字节  magic = "fig-kiwi"
+偏移 8    u32     version
+偏移 12   u32     schemaLength
+偏移 16   ...     DEFLATE 压缩的 Kiwi BinarySchema
+紧跟其后  u32     dataLength
+再其后    ...     ZSTD 压缩的数据块（magic 28 B5 2F FD）
+```
+
+几个坑：
+
+1. 数据块是 **zstd**（不是 deflate），需要 Node 22+ 的内置 `zstdDecompressSync`
+2. schema / data 必须按长度字段严格切片，不能把“剩下的全部”丢给解压
+3. 图片引用是 `paint.image.hash`（20 字节 SHA-1），不是 `imageRef`
+4. `images/` 目录条目要排除，否则会导出 0 字节假文件
+5. `nodeChanges` 里的 `transform` 是 2×3 仿射矩阵，逐层累乘才是绝对坐标
+
+参考/借鉴的开源项目：
+
+- [OpenFig-org/openfig-core](https://github.com/OpenFig-org/openfig-core) —— `.fig` 格式文档最全，`fillGeometry` / `vectorNetworkBlob` 的二进制布局参考
+- [OpenFig-org/openfig-cli](https://github.com/OpenFig-org/openfig-cli) —— 离线 inspect / 导出 PNG·PDF 的同类工具
+- [open-pencil/open-pencil](https://github.com/open-pencil/open-pencil) —— 开源 Figma 兼容编辑器
+- [FigFig](https://lobehub.com/zh/mcp/qingyumin-figfig) —— 中文的本地 `.fig` 只读查看器
+- [bernaferrari/FigmaToCode](https://github.com/bernaferrari/FigmaToCode) —— Figma → HTML/Tailwind/Flutter 代码
+
+---
+
+## 九、常见问题
+
+**Q：双击 exe 后窗口没出来？**
+看 exe 目录下 `.runtime\server.log` 和 `.runtime\launcher.log`；也可以手动把 `http://127.0.0.1:7788/` 粘到浏览器。
+
+**Q：99 MB 的 exe 为什么这么大？**
+里面是一整个 Node 运行时（99 MB 解压后）+ 应用代码。不想带运行时可以用源码方式跑。
+
+**Q：`.runtime` 能删吗？**
+能。删掉后下次启动会重新解压（约 1 秒）。
+
+**Q：导出目录在哪？**
+默认在 exe 所在目录的 `解析结果\`；界面左下角会显示完整路径，点它可打开。
+
+**Q：换电脑能用吗？**
+能。exe 是自包含的，复制到任何 Windows 10/11 x64 机器上双击即可（首次启动可能被 SmartScreen 拦一下，选“仍要运行”）。
+
+---
+
+## 十、许可
+
+- 本项目代码：内部使用（`UNLICENSED`），未授权请勿公开分发
+- 第三方：[kiwi-schema](https://github.com/nicbarker/kiwi-schema)（MIT）见 `vendor/kiwi-schema/`
+- Figma 是 Figma, Inc. 的商标，本项目与 Figma 官方无关

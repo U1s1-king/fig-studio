@@ -1,0 +1,20 @@
+{
+  "name": "fig-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Figma .fig 本地解析工作台：设计标准 / 组件 / 页面预览 / 图片资源，一键导出，可打包成单文件 exe",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "decode": "node src/cli/fig-decode.js",
+    "analyze": "node src/cli/analyze.js",
+    "bundle": "node scripts/bundle.js",
+    "build": "node scripts/build.js",
+    "test": "node test/smoke.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": ["figma", "fig", "parser", "design-tokens", "preview", "windows-exe"],
+  "license": "UNLICENSED"
+}

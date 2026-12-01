@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FIG 解析工作台</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">F</div>
+      <div class="brand-text">
+        <div class="brand-name">FIG 解析工作台</div>
+        <div class="brand-sub">本地解析 · 无需联网 · 无需 Figma 账号</div>
+      </div>
+    </div>
+    <div class="file-chip hidden" id="fileChip"></div>
+    <div class="top-actions">
+      <button class="btn ghost" id="btnOpenOut" title="打开导出目录">打开输出目录</button>
+      <button class="btn primary" id="btnExport" disabled>导出全部</button>
+      <button class="btn ghost hidden" id="btnNew">换一个文件</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="sidebar" id="sidebar">
+      <button class="nav-item active" data-tab="overview">
+        <svg viewBox="0 0 24 24"><path d="M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6v-9h-6v9Zm0-16v5h6V4h-6Z"/></svg>
+        <span>概览</span>
+      </button>
+      <button class="nav-item" data-tab="preview">
+        <svg viewBox="0 0 24 24"><path d="M21 3H3v18h18V3Zm-2 16H5V5h14v14Zm-8-2h6v-6h-6v6Zm-4 0h2v-2H7v2Zm0-4h2v-2H7v2Zm0-4h2V7H7v2Zm4-2v2h6V7h-6Z"/></svg>
+        <span>页面预览</span>
+        <em class="nav-count" data-count="frames"></em>
+      </button>
+      <button class="nav-item" data-tab="tokens">
+        <svg viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5-10-5Zm0 13L4 11l-2 1 10 5 10-5-2-1-8 4Zm0 5 8-4-2-1-6 3-6-3-2 1 8 4Z"/></svg>
+        <span>设计标准</span>
+        <em class="nav-count" data-count="colors"></em>
+      </button>
+      <button class="nav-item" data-tab="components">
+        <svg viewBox="0 0 24 24"><path d="m12 2 4 4-4 4-4-4 4-4Zm7 7 4 4-4 4-4-4 4-4ZM5 9l4 4-4 4-4-4 4-4Zm7 7 4 4-4 4-4-4 4-4Z"/></svg>
+        <span>组件</span>
+        <em class="nav-count" data-count="components"></em>
+      </button>
+      <button class="nav-item" data-tab="layers">
+        <svg viewBox="0 0 24 24"><path d="M3 5h18v2H3V5Zm2 4h16v2H5V9Zm-2 4h18v2H3v-2Zm2 4h16v2H5v-2Z"/></svg>
+        <span>图层结构</span>
+        <em class="nav-count" data-count="nodes"></em>
+      </button>
+      <button class="nav-item" data-tab="assets">
+        <svg viewBox="0 0 24 24"><path d="M21 3H3v18h18V3Zm-2 16H5V5h14v14Zm-3-9-3 4-2-2-3 4h10l-2-6Z"/></svg>
+        <span>图片资源</span>
+        <em class="nav-count" data-count="images"></em>
+      </button>
+      <button class="nav-item" data-tab="raw">
+        <svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5V3Zm2 8h10v2H7v-2Zm0 4h10v2H7v-2Zm0-8v2h5V7H7Z"/></svg>
+        <span>原始数据</span>
+      </button>
+      <div class="sidebar-foot">
+        <div class="foot-label">输出目录</div>
+        <div class="foot-path" id="outDirText">…</div>
+      </div>
+    </nav>
+
+    <main class="content" id="content">
+      <div class="empty" id="emptyState">
+        <div class="dropzone" id="dropzone">
+          <svg class="dz-icon" viewBox="0 0 24 24"><path d="M12 3 6.5 8.5 8 10l3-3v11h2V7l3 3 1.5-1.5L12 3ZM4 19h16v2H4v-2Z"/></svg>
+          <h1>把 <code>.fig</code> 文件拖到这里</h1>
+          <p>拖拽松手就开始解析；也可以点下面的按钮选文件</p>
+          <button class="btn primary big" id="btnPick">选择 .fig 文件</button>
+          <div class="dz-note">
+            <span>· 完全离线，文件不会上传到任何服务器</span>
+            <span>· 自动提炼设计标准、组件、页面、图片资源</span>
+            <span>· 自带近似渲染预览，不用打开 Figma</span>
+          </div>
+        </div>
+        <div class="feature-row">
+          <div class="feature"><b>设计标准</b><span>配色 / 字体规格 / 圆角 / 阴影 / 变量，一键复制成 CSS</span></div>
+          <div class="feature"><b>组件清单</b><span>组件定义 + 被实例化次数 + 内含文案，带缩略预览</span></div>
+          <div class="feature"><b>页面预览</b><span>按节点树还原布局，稿子自带截图时直接看原图</span></div>
+          <div class="feature"><b>一键导出</b><span>提炼.md、JSON、节点树、图片、可双击的预览页</span></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="drop-overlay hidden" id="dropOverlay">
+  <div class="drop-inner">
+    <div class="drop-icon">↓</div>
+    <div class="drop-title">松开鼠标开始解析</div>
+    <div class="drop-sub">支持 Figma 本地保存的 .fig 文件（Design / Slides / FigJam 的本地副本都先试试）</div>
+  </div>
+</div>
+
+<div class="modal hidden" id="loading">
+  <div class="loading-card">
+    <div class="spinner"></div>
+    <div class="loading-title" id="loadingTitle">正在解析…</div>
+    <div class="loading-sub" id="loadingSub"></div>
+    <div class="progress"><div class="progress-bar" id="loadingBar"></div></div>
+  </div>
+</div>
+
+<div class="modal hidden" id="modal">
+  <div class="modal-shell">
+    <div class="modal-bar">
+      <div class="modal-title" id="modalTitle"></div>
+      <div class="modal-tools">
+        <button class="btn tiny" id="modalZoomOut">−</button>
+        <span class="zoom-label" id="modalZoomLabel">100%</span>
+        <button class="btn tiny" id="modalZoomIn">＋</button>
+        <button class="btn tiny ghost" id="modalOpenNew">新窗口打开</button>
+        <button class="btn tiny ghost" id="modalClose">关闭</button>
+      </div>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"><span id="toastText"></span><button class="toast-action hidden" id="toastAction"></button></div>
+
+<input type="file" id="fileInput" accept=".fig" hidden>
+<script src="/app.js"></script>
+</body>
+</html>

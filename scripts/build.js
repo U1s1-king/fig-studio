@@ -207,18 +207,34 @@ class Launcher
             psi.StandardErrorEncoding = Encoding.UTF8;
             if (args.Length > 0) psi.Arguments = JoinArgs(args);
 
-            Process p = new Process();
-            p.StartInfo = psi;
-            p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
-            {
-                if (e.Data != null) AppendLog(logPath, e.Data);
-            };
-            p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
-            {
-                if (e.Data != null) AppendLog(logPath, e.Data);
-            };
             Diag(diagPath, "启动子进程：" + runner + " 参数=" + psi.Arguments);
-            p.Start();
+            Process p = null;
+            /* 多个实例同时启动时，exe 可能正被另一个实例解压/占用，重试几次 */
+            for (int attempt = 0; p == null; attempt++)
+            {
+                Process candidate = new Process();
+                candidate.StartInfo = psi;
+                candidate.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null) AppendLog(logPath, e.Data);
+                };
+                candidate.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null) AppendLog(logPath, e.Data);
+                };
+                try
+                {
+                    candidate.Start();
+                    p = candidate;
+                }
+                catch (Exception ex)
+                {
+                    candidate.Dispose();
+                    if (attempt >= 20) throw;
+                    Diag(diagPath, "启动重试 " + (attempt + 1) + "：" + ex.Message);
+                    Thread.Sleep(300);
+                }
+            }
             Diag(diagPath, "子进程 pid=" + p.Id);
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();

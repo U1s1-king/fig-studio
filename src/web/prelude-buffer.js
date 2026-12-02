@@ -60,5 +60,13 @@
     }
   }
   FigBuffer.__figShim = true;
-  globalThis.Buffer = FigBuffer;
+  /* 私有引用：模块会优先用它，这样即使页面上的 Buffer 被浏览器扩展/其它脚本覆盖也不影响解码 */
+  globalThis.__FIG_BUFFER__ = FigBuffer;
+  try {
+    Object.defineProperty(globalThis, 'Buffer', {
+      value: FigBuffer, writable: false, configurable: false, enumerable: true
+    });
+  } catch (e) {
+    try { globalThis.Buffer = FigBuffer; } catch (e2) { }
+  }
 })();

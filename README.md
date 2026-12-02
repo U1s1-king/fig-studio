@@ -13,7 +13,8 @@
 
 ## 🌐 在线体验版（纯浏览器解析）
 
-> 地址：**https://fig-studio.pages.dev** （部署在 Cloudflare Pages）
+> 地址：**https://fig.zhaokening.ccwu.cc** （自定义域名）
+> 备用：https://fig-studio.pages.dev （Cloudflare Pages 默认域名）
 
 在线版和桌面版功能一样，只是把**解码 / 提炼 / 渲染全部搬进了浏览器**：
 
@@ -95,6 +96,10 @@ npm run web:serve        # 本地预览 http://127.0.0.1:8080（带 ?testfig=/__
 ```
 
 部署到 Cloudflare Pages（需要一个只有 `Pages:Edit` 权限的 API Token，**不要用全局密钥**）：
+
+> 直接上传 Pages 不是「把文件塞进 deployment」这么简单：Cloudflare 把静态文件存成按 BLAKE3 哈希寻址的资产，
+> 必须先 `upload-token` → `check-missing` → `assets/upload` → 最后才创建 deployment。
+> 本仓库的脚本已经实现完整流程（见 `scripts/deploy-pages.js`），也内置了 `vendor/blake3-wasm`。
 
 ```powershell
 $env:CLOUDFLARE_API_TOKEN = "你的 API Token"

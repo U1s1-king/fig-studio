@@ -286,6 +286,9 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 **Q：在线版安全吗？**
 安全。在线版是纯静态网页，所有解析都在浏览器里完成，`.fig` 不会发到任何服务器（托管方 Cloudflare 只提供 HTML/JS 文件）。
 
+**Q：在线版提示「buf.readUInt32LE is not a function」？**
+这是旧版本在线包的 bug：有些 `.fig` 的 `canvas.fig` 在 ZIP 里是 deflate 压缩的，浏览器解压库返回的是普通 Uint8Array，没有包成 Buffer，后续调用 Buffer 方法就报错。新版本已修复（解压结果统一包 Buffer），强制刷新页面（Ctrl+F5）即可；桌面版 Node 环境不受影响。
+
 **Q：在线版打不开？**
 `*.pages.dev` 在国内部分网络会被墙，需要代理；也可以给 Pages 项目绑定自己的域名（在 Cloudflare 控制台 → Pages → 自定义域）。
 

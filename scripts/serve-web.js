@@ -28,6 +28,7 @@ const MIME = {
 };
 
 function findSample() {
+  if (process.env.FIG_TEST_FILE && fs.existsSync(process.env.FIG_TEST_FILE)) return process.env.FIG_TEST_FILE;
   const parent = path.join(ROOT, '..');
   for (const dir of ['设计稿', 'UI设计']) {
     const d = path.join(parent, dir);

@@ -102,8 +102,9 @@ function readZipEntries(buf) {
 }
 function extractEntry(buf, e) {
   const raw = buf.subarray(e.dataStart, e.dataStart + e.compSize);
+  /* 统一返回 Buffer：解压库有时返回普通 Uint8Array，上层会用到 Buffer 的 read* 方法 */
   if (e.method === 0) return Buffer.from(raw);
-  if (e.method === 8) return zlib.inflateRawSync(raw);
+  if (e.method === 8) return Buffer.from(zlib.inflateRawSync(raw));
   throw new Error('不支持的压缩方式 ' + e.method + '（' + e.name + '）');
 }
 

@@ -323,13 +323,16 @@ function exportZip() {
 function parseFile(file) {
   return new Promise((resolve, reject) => {
     const t0 = Date.now();
+    let stage = 'read-file';
     setTimeout(async () => {
       try {
         disposeUrls();
         const buf = new Uint8Array(await file.arrayBuffer());
+        stage = 'unzip-and-decode';
         const doc = core.decodeBuffer(Buffer.from(buf));
         doc.fileName = safeName((file.name || 'fig').replace(/\.fig$/i, ''));
         doc.fileSize = buf.length;
+        stage = 'analyze';
         const analysis = analyzeLib.analyze(doc);
         const id = newId();
         job = {
@@ -341,11 +344,46 @@ function parseFile(file) {
         };
         resolve(buildPayload(job));
       } catch (e) {
-        reject(e);
+        const info = {
+          build: window.__FIG_BUILD__ || 'dev',
+          stage: stage,
+          message: (e && e.message) || String(e),
+          stack: (e && e.stack) || '',
+          file: { name: file && file.name, size: file && file.size },
+          ua: navigator.userAgent,
+          at: new Date().toISOString()
+        };
+        window.__FIG_LAST_ERROR__ = info;
+        try { console.error('[fig-studio] parse failed', info); } catch (e2) { }
+        const err = new Error(info.message);
+        err.stage = stage;
+        err.__figDiag = info;
+        reject(err);
       }
     }, 20);
   });
 }
+
+/* ---------- 诊断（F12 Console 里执行 __FIG_DIAG__()） ---------- */
+window.__FIG_DIAG__ = function () {
+  const out = {
+    build: window.__FIG_BUILD__ || 'dev',
+    ua: navigator.userAgent,
+    lastError: window.__FIG_LAST_ERROR__ || null,
+    bufferShim: typeof Buffer,
+    byteRead: null,
+    fflate: typeof globalThis.fflate,
+    fzstd: typeof globalThis.fzstd,
+    figStudioLocal: typeof window.FigStudioLocal
+  };
+  try {
+    const b = Buffer.from(new Uint8Array([1, 2, 3, 4]));
+    out.byteRead = 'readUInt16LE=' + b.readUInt16LE(0) + ', readUInt32LE=' + b.readUInt32LE(0) + ', isBuffer=' + Buffer.isBuffer(b);
+  } catch (e) {
+    out.byteRead = 'ERROR: ' + e.message;
+  }
+  return out;
+};
 
 /* ---------- 对外接口 ---------- */
 window.FigStudioLocal = {

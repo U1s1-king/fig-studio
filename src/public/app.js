@@ -191,7 +191,12 @@ function uploadFile(file) {
         onParsed(data);
       } catch (e) {
         hideLoading();
-        toast('解析失败：' + e.message, true);
+        const build = window.__FIG_BUILD__ || 'dev';
+        toast('解析失败：' + e.message + '（版本 ' + build + '）', true, '复制诊断', () => {
+          const diag = window.__FIG_DIAG__ ? window.__FIG_DIAG__() : { message: e.message, stack: e.stack, build };
+          copyText(JSON.stringify(diag, null, 2));
+          toast('诊断信息已复制，发给开发者即可');
+        });
       }
     }, 60);
     return;

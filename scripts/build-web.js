@@ -40,6 +40,9 @@ if (html.indexOf(marker) < 0) throw new Error('index.html 里找不到 app.js �
 html = html.replace(marker,
   '<script src="web-bundle.js?v=' + vBundle + '"></script>\n<script src="app.js?v=' + vApp + '"></script>');
 html = html.replace('href="/style.css"', 'href="style.css?v=' + vCss + '"');
+/* 页面内嵌构建号，出错时 toast 会带上它，方便确认用户拿到的确实是新版本 */
+html = html.replace('<script src="web-bundle.js?v=' + vBundle + '">',
+  '<script>window.__FIG_BUILD__=' + JSON.stringify(vBundle) + ';</script>\n<script src="web-bundle.js?v=' + vBundle + '">');
 html = html.replace('<meta name="viewport" content="width=device-width, initial-scale=1">',
   '<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="description" content="Figma .fig 在线解析：设计标准、组件清单、页面预览、图片资源一键导出。纯浏览器解析，文件不会上传。">');
 fs.writeFileSync(path.join(OUT, 'index.html'), html);

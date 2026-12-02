@@ -67,12 +67,22 @@ const hex = c => {
   return '#' + to(c.r) + to(c.g) + to(c.b) + (c.a !== undefined && c.a < 1 ? to(c.a) : '');
 };
 function ensureDir(p) { fs.mkdirSync(p, { recursive: true }); }
+
+/* 防御：有些浏览器环境/第三方解压库会返回普通 Uint8Array，
+ * 这里统一转成 Buffer，避免 buf.readUInt32LE is not a function 这类报错。 */
+function asBufferView(v) {
+  if (v && typeof v.readUInt32LE === 'function') return v;
+  if (v instanceof Uint8Array) return Buffer.from(v);
+  if (v && v.buffer instanceof ArrayBuffer) return Buffer.from(new Uint8Array(v.buffer, v.byteOffset || 0, v.byteLength));
+  return Buffer.from(v);
+}
 function human(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
 
 /* ============================================================
    1. 拆 ZIP 容器（自己扫中央目录，不引第三方库）
    ============================================================ */
-function readZipEntries(buf) {
+function readZipEntries(input) {
+  const buf = asBufferView(input);
   /* 从尾部找 End of Central Directory（0x06054b50） */
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66000); i--) {
@@ -100,7 +110,8 @@ function readZipEntries(buf) {
   }
   return entries;
 }
-function extractEntry(buf, e) {
+function extractEntry(input, e) {
+  const buf = asBufferView(input);
   const raw = buf.subarray(e.dataStart, e.dataStart + e.compSize);
   /* 统一返回 Buffer：解压库有时返回普通 Uint8Array，上层会用到 Buffer 的 read* 方法 */
   if (e.method === 0) return Buffer.from(raw);
@@ -111,7 +122,8 @@ function extractEntry(buf, e) {
 /* ============================================================
    2. 解 fig-kiwi 载荷
    ============================================================ */
-function decodeCanvas(canvasBuf) {
+function decodeCanvas(input) {
+  const canvasBuf = asBufferView(input);
   const magic = canvasBuf.toString('latin1', 0, 8);
   if (magic !== 'fig-kiwi') throw new Error('canvas.fig 的 magic 不是 fig-kiwi，实际是 "' + magic + '"');
   const version = canvasBuf.readUInt32LE(8);
@@ -328,7 +340,7 @@ function decodeToDir(file, outDir) {
 }
 
 module.exports = {
-  loadKiwi, kiwi,
+  loadKiwi, kiwi, asBufferView,
   gk, hex, human, ensureDir,
   readZipEntries, extractEntry, decodeCanvas,
   buildOutline, buildScreens, buildReport,

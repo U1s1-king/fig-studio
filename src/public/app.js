@@ -22,7 +22,13 @@ const state = {
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtBytes = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
 const jobBase = () => '/api/job/' + state.data.id;
-const imgUrl = hash => jobBase() + '/image/' + hash;
+const LOCAL = window.FigStudioLocal || null;
+const imageUrl = hash => (LOCAL ? LOCAL.imageUrl(hash) : jobBase() + '/image/' + hash);
+const previewSrc = (id, zoom, hl) => (LOCAL ? LOCAL.previewUrl(id, zoom, hl)
+  : jobBase() + '/preview?frame=' + id + '&zoom=' + zoom + (hl ? '&hl=' + encodeURIComponent(hl) : ''));
+const symbolSrc = (id, zoom) => (LOCAL ? LOCAL.symbolUrl(id, zoom)
+  : jobBase() + '/symbol?id=' + encodeURIComponent(id) + '&zoom=' + zoom);
+const imgUrl = imageUrl;
 
 /* ---------------- 启动 ---------------- */
 document.addEventListener('DOMContentLoaded', init);
@@ -31,13 +37,22 @@ async function init() {
   bindEvents();
   /* 记住空状态节点，换文件时放回去（事件监听还在） */
   window.__emptyNode = $('#emptyState');
-  try {
-    const cfg = await fetch('/api/config').then(r => r.json());
-    state.outputDir = cfg.outputDir;
-    $('#outDirText').textContent = cfg.outputDir;
-  } catch (e) { /* ignore */ }
+  if (LOCAL) {
+    state.outputDir = LOCAL.outputDir;
+    $('#outDirText').textContent = LOCAL.outputDir;
+    const bs = document.querySelector('.brand-sub');
+    if (bs) bs.textContent = '在线体验版 · 文件只在浏览器解析，不会上传';
+    const openBtn = $('#btnOpenOut');
+    if (openBtn) openBtn.style.display = 'none';
+  } else {
+    try {
+      const cfg = await fetch('/api/config').then(r => r.json());
+      state.outputDir = cfg.outputDir;
+      $('#outDirText').textContent = cfg.outputDir;
+    } catch (e) { /* ignore */ }
+  }
   /* 支持 #job=xxx 直接打开刚解析的任务（刷新页面也能回来） */
-  const m = /^#job=([0-9a-f]+)/.exec(location.hash || '');
+  const m = !LOCAL && /^#job=([0-9a-f]+)/.exec(location.hash || '');
   if (m) {
     try {
       const data = await fetch('/api/job/' + m[1] + '/data').then(r => r.json());
@@ -45,17 +60,40 @@ async function init() {
       else { onParsed(data); applyHashState(); }
     } catch (e) { /* ignore */ }
   }
+
+  /* 在线版的本地测试钩子：?testfig=/test.fig 自动加载一个示例（仅本机） */
+  if (LOCAL) {
+    const q = new URLSearchParams(location.search || '');
+    const figUrl = q.get('testfig');
+    const isLocalHost = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+    if (figUrl && isLocalHost) {
+      try {
+        showLoading('正在解析测试文件…', '纯浏览器解析，文件不会上传');
+        const blob = await fetch(figUrl).then(r => r.blob());
+        const file = new File([blob], 'test.fig', { type: 'application/octet-stream' });
+        const data = await LOCAL.parse(file);
+        hideLoading();
+        onParsed(data);
+        applyHashState();
+      } catch (e) {
+        hideLoading();
+        toast('测试文件解析失败：' + e.message, true);
+      }
+    }
+  }
 }
 
-/* 支持 #job=xxx&tab=preview&page=... 深链接 */
+/* 支持 #job=xxx&tab=preview&page=... 深链接（在线版也支持 ?tab= 查询参数） */
 function applyHashState() {
   if (!state.data) return;
   const h = new URLSearchParams((location.hash || '').replace(/^#/, ''));
-  const tab = h.get('tab');
+  const q = new URLSearchParams(location.search || '');
+  const get = k => h.get(k) || q.get(k);
+  const tab = get('tab');
   const tabs = ['overview', 'preview', 'tokens', 'components', 'layers', 'assets', 'raw'];
   if (tab && tabs.indexOf(tab) >= 0) {
-    if (h.get('page')) state.preview.page = h.get('page');
-    if (h.get('group')) state.preview.group = h.get('group');
+    if (get('page')) state.preview.page = get('page');
+    if (get('group')) state.preview.group = get('group');
     setTab(tab);
   }
 }
@@ -100,6 +138,7 @@ function bindEvents() {
   /* 顶栏 */
   $('#btnExport').addEventListener('click', exportAll);
   $('#btnOpenOut').addEventListener('click', async () => {
+    if (LOCAL) return toast('在线版没有本地输出目录，请用右上角「导出全部」下载 zip');
     try {
       const r = await fetch('/api/open-output', { method: 'POST' }).then(x => x.json());
       toast(r.ok ? '已打开：' + r.dir : '打不开文件夹，路径：' + r.dir);
@@ -143,6 +182,20 @@ function hideLoading() { $('#loading').classList.add('hidden'); }
 function uploadFile(file) {
   if (!/\.fig$/i.test(file.name)) { toast('只支持 .fig 文件（Figma 本地副本）', true); return; }
   if (file.size > 512 * 1024 * 1024) { toast('文件超过 512 MB，太大了解不动', true); return; }
+  if (LOCAL) {
+    showLoading('正在浏览器里解析 ' + file.name, '文件不会上传，解析在本机完成…');
+    setTimeout(async () => {
+      try {
+        const data = await LOCAL.parse(file);
+        hideLoading();
+        onParsed(data);
+      } catch (e) {
+        hideLoading();
+        toast('解析失败：' + e.message, true);
+      }
+    }, 60);
+    return;
+  }
   showLoading('正在读取 ' + file.name, '准备上传…');
   const xhr = new XMLHttpRequest();
   xhr.open('POST', '/api/parse');
@@ -171,13 +224,14 @@ function uploadFile(file) {
 }
 
 function onParsed(data) {
+  window.__figLastPayload = data;
   state.data = data;
   state.tab = 'overview';
   state.preview = { page: 'all', group: 'all', q: '' };
   state.comp = { folder: 'all', q: '' };
   state.layer = { open: new Set(), sel: null, q: '' };
   buildIndexes();
-  if (!/^#job=[0-9a-f]+/.test(location.hash || '')) history.replaceState(null, '', '#job=' + data.id);
+  if (!LOCAL && !/^#job=[0-9a-f]+/.test(location.hash || '')) history.replaceState(null, '', '#job=' + data.id);
   const i = data.info;
   $('#fileChip').classList.remove('hidden');
   $('#fileChip').innerHTML = '<span class="dot"></span><b>' + esc(i.fileName) + '.fig</b><span>' + i.nodes + ' 节点</span>';
@@ -190,6 +244,7 @@ function onParsed(data) {
 }
 
 function resetAll() {
+  if (LOCAL) LOCAL.reset();
   state.data = null;
   state.parentMap = null; state.nodeMap = null; state.frameIndex = null;
   state.assetsFilter = 'all';
@@ -265,6 +320,18 @@ function hideToast() { $('#toast').classList.add('hidden'); }
 /* ---------------- 导出 ---------------- */
 async function exportAll() {
   if (!state.data) return;
+  if (LOCAL) {
+    toast('正在浏览器里打包…');
+    setTimeout(() => {
+      try {
+        const r = LOCAL.exportZip();
+        toast('已生成 ' + r.name + '（' + fmtBytes(r.size) + '），正在下载');
+      } catch (e) {
+        toast('导出失败：' + e.message, true);
+      }
+    }, 80);
+    return;
+  }
   toast('正在导出…');
   try {
     const r = await fetch(jobBase() + '/export', { method: 'POST' }).then(x => x.json());
@@ -284,6 +351,23 @@ function render() {
   const map = { overview: renderOverview, preview: renderPreview, tokens: renderTokens, components: renderComponents, layers: renderLayers, assets: renderAssets, raw: renderRaw };
   c.innerHTML = (map[state.tab] || renderOverview)();
   if (state.tab === 'layers') renderLayersDetail();
+  mountLocalFrames();
+  if (LOCAL) { const mn = document.getElementById('modalOpenNew'); if (mn) mn.style.display = 'none'; }
+}
+
+/* 在线版：把生成好的 HTML 直接用 srcdoc 塞进 iframe（同源，图片用父页面的 blob URL 不会被拦） */
+function mountLocalFrames() {
+  if (!LOCAL) return;
+  $$('iframe[data-local-frame]').forEach(fr => {
+    if (fr.dataset.mounted) return;
+    fr.dataset.mounted = '1';
+    try { fr.srcdoc = LOCAL.previewHtml(fr.dataset.localFrame, Number(fr.dataset.zoom) || 1, fr.dataset.hl || null); } catch (e) { /* ignore */ }
+  });
+  $$('iframe[data-local-symbol]').forEach(fr => {
+    if (fr.dataset.mounted) return;
+    fr.dataset.mounted = '1';
+    try { fr.srcdoc = LOCAL.symbolHtml(fr.dataset.localSymbol, Number(fr.dataset.zoom) || 1); } catch (e) { /* ignore */ }
+  });
 }
 
 /* ===== 概览 ===== */
@@ -383,8 +467,9 @@ function renderPreview() {
     if (f.kind === 'image') {
       inner = '<img loading="lazy" src="' + imgUrl(f.image) + '" style="width:' + cw + 'px;height:' + ch + 'px">';
     } else {
-      inner = '<iframe loading="lazy" scrolling="no" src="' + jobBase() + '/preview?frame=' + f.id + '&zoom=' + s.toFixed(3) +
-        '" style="width:' + cw + 'px;height:' + ch + 'px"></iframe>';
+      inner = LOCAL
+        ? '<iframe scrolling="no" data-local-frame="' + esc(f.id) + '" data-zoom="' + s.toFixed(3) + '" style="width:' + cw + 'px;height:' + ch + 'px"></iframe>'
+        : '<iframe loading="lazy" scrolling="no" src="' + previewSrc(f.id, s) + '" style="width:' + cw + 'px;height:' + ch + 'px"></iframe>';
     }
     html += '<figure class="shot" data-open-frame="' + f.id + '" title="' + esc(f.name) + '">' +
       '<span class="tag' + (f.kind === 'image' ? ' img' : '') + '">' + (f.kind === 'image' ? '截图' : '渲染') + '</span>' +
@@ -538,8 +623,9 @@ function renderComponents() {
     const s = Math.min(2.6, 150 / Math.max(1, w), 100 / Math.max(1, h));
     const cw = Math.max(16, Math.round(w * s)), ch = Math.max(16, Math.round(h * s));
     html += '<div class="comp-card" data-open-symbol="' + esc(c.id) + '" title="' + esc(c.name) + '">' +
-      '<div class="comp-preview"><iframe loading="lazy" scrolling="no" src="' + jobBase() + '/symbol?id=' + encodeURIComponent(c.id) + '&zoom=' + s.toFixed(3) +
-      '" style="width:' + cw + 'px;height:' + ch + 'px"></iframe></div>' +
+      '<div class="comp-preview">' + (LOCAL
+        ? '<iframe scrolling="no" data-local-symbol="' + esc(c.id) + '" data-zoom="' + s.toFixed(3) + '" style="width:' + cw + 'px;height:' + ch + 'px"></iframe>'
+        : '<iframe loading="lazy" scrolling="no" src="' + symbolSrc(c.id, s) + '" style="width:' + cw + 'px;height:' + ch + 'px"></iframe>') + '</div>' +
       '<div class="comp-meta"><div class="comp-name">' + esc(c.name) + '</div>' +
       '<div class="comp-sub"><span>' + (c.size ? c.size.w + '×' + c.size.h : '-') + '</span>' +
       '<span class="comp-uses">被用 ' + c.uses + ' 次</span>' + (c.variant ? '<span class="pill">变体</span>' : '') + '</div></div></div>';
@@ -661,7 +747,7 @@ function renderRaw() {
   for (const [name, desc] of RAW_FILES) {
     html += '<div class="raw-card"><b>' + name + '</b><span>' + desc + '</span><div class="row">' +
       '<button class="btn tiny" data-view-file="' + name + '">查看</button>' +
-      '<a class="btn tiny ghost" style="text-decoration:none" href="' + jobBase() + '/file?name=' + encodeURIComponent(name) + '" download="' + name + '">下载</a></div></div>';
+      '<a class="btn tiny ghost" style="text-decoration:none" href="' + (LOCAL ? LOCAL.fileDownloadUrl(name) : jobBase() + '/file?name=' + encodeURIComponent(name)) + '" download="' + name + '">下载</a></div></div>';
   }
   html += '</div><div id="rawPreview"></div>';
   html += '<div class="section-title"><h2>输出目录</h2></div><div class="panel dim" style="padding:14px 16px;font-size:12.5px">' +
@@ -770,7 +856,7 @@ async function onContentClick(e) {
     if (box) {
       box.innerHTML = '<pre class="raw-view">加载中…</pre>';
       try {
-        const text = await fetch(jobBase() + '/file?name=' + encodeURIComponent(name)).then(r => r.text());
+        const text = LOCAL ? LOCAL.fileText(name) : await fetch(jobBase() + '/file?name=' + encodeURIComponent(name)).then(r => r.text());
         box.innerHTML = '<pre class="raw-view">' + esc(text) + '</pre>';
       } catch (err) { box.innerHTML = '<pre class="raw-view">加载失败</pre>'; }
     }
@@ -843,8 +929,14 @@ function renderModalFrame() {
   const m = state.modal;
   const f = m.frame;
   const zoom = m.zoom;
-  m.src = jobBase() + '/preview?frame=' + f.id + '&zoom=' + zoom.toFixed(3) + (m.hl ? '&hl=' + encodeURIComponent(m.hl) : '');
-  $('#modalBody').innerHTML = '<iframe src="' + m.src + '" style="width:' + Math.round(f.w * zoom) + 'px;height:' + Math.round(f.h * zoom) + 'px"></iframe>';
+  m.src = previewSrc(f.id, zoom, m.hl);
+  if (LOCAL) {
+    $('#modalBody').innerHTML = '<iframe id="modalFrame" scrolling="no" style="width:' + Math.round(f.w * zoom) + 'px;height:' + Math.round(f.h * zoom) + 'px"></iframe>';
+    const fr = document.getElementById('modalFrame');
+    if (fr) fr.srcdoc = LOCAL.previewHtml(f.id, zoom, m.hl);
+  } else {
+    $('#modalBody').innerHTML = '<iframe src="' + m.src + '" style="width:' + Math.round(f.w * zoom) + 'px;height:' + Math.round(f.h * zoom) + 'px"></iframe>';
+  }
   $('#modalZoomLabel').textContent = Math.round(zoom * 100) + '%';
 }
 function openSymbolModal(symbolId) {
@@ -861,8 +953,14 @@ function openSymbolModal(symbolId) {
 function renderModalSymbol() {
   const m = state.modal;
   const w = m.comp && m.comp.size ? m.comp.size.w : 200, h = m.comp && m.comp.size ? m.comp.size.h : 200;
-  m.src = jobBase() + '/symbol?id=' + encodeURIComponent(m.id) + '&zoom=' + m.zoom.toFixed(3);
-  $('#modalBody').innerHTML = '<iframe src="' + m.src + '" style="width:' + Math.round(w * m.zoom) + 'px;height:' + Math.round(h * m.zoom) + 'px"></iframe>';
+  m.src = symbolSrc(m.id, m.zoom);
+  if (LOCAL) {
+    $('#modalBody').innerHTML = '<iframe id="modalSymbolFrame" scrolling="no" style="width:' + Math.round(w * m.zoom) + 'px;height:' + Math.round(h * m.zoom) + 'px"></iframe>';
+    const fr = document.getElementById('modalSymbolFrame');
+    if (fr) fr.srcdoc = LOCAL.symbolHtml(m.id, m.zoom);
+  } else {
+    $('#modalBody').innerHTML = '<iframe src="' + m.src + '" style="width:' + Math.round(w * m.zoom) + 'px;height:' + Math.round(h * m.zoom) + 'px"></iframe>';
+  }
   $('#modalZoomLabel').textContent = Math.round(m.zoom * 100) + '%';
 }
 function openImageModal(a) {

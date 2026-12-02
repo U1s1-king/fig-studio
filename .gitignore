@@ -11,3 +11,6 @@ dist/
 解析结果/
 *.log
 .DS_Store
+
+# 浏览器版构建产物
+web-dist/

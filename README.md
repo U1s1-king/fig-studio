@@ -11,6 +11,19 @@
 
 全程离线：文件只在本机解析，不上传、不需要 Figma 账号、不联网。
 
+## 🌐 在线体验版（纯浏览器解析）
+
+> 地址：**https://fig-studio.pages.dev** （部署在 Cloudflare Pages）
+
+在线版和桌面版功能一样，只是把**解码 / 提炼 / 渲染全部搬进了浏览器**：
+
+- **文件不会上传**：`.fig` 只在你本机的浏览器内存里解析，服务器只托管静态网页
+- 支持大文件：125 MB 的示例稿解析约 0.4 秒（浏览器里，不含图片解码）
+- 导出：在浏览器里直接生成 `解析结果.zip`（提炼.md / JSON / 图片 / 预览.html）下载
+- 浏览器要求：Chrome / Edge 等现代浏览器（用了 `DecompressionStream`/Canvas/WebAssembly 级别的 API）
+
+不想用在线版就用下面的单文件 exe，功能一致且完全离线。
+
 ![概览](docs/screenshots/01-overview.png)
 
 ![页面预览](docs/screenshots/05-saint-preview.png)
@@ -71,6 +84,28 @@ npm run build
 4. 用 Windows 自带的 `csc.exe`（.NET Framework 4.x）把运行时作为资源嵌入，编译成 **GUI 程序**（无控制台窗口）
 
 首次启动解压运行时、后台启动本地服务、调起浏览器/Edge 应用窗口，全部由启动器完成。
+
+---
+
+## 二点五、构建 / 部署在线版（Cloudflare Pages）
+
+```powershell
+npm run web:build        # 生成 web-dist/（index.html + app.js + web-bundle.js + style.css）
+npm run web:serve        # 本地预览 http://127.0.0.1:8080（带 ?testfig=/__test.fig 测试钩子）
+```
+
+部署到 Cloudflare Pages（需要一个只有 `Pages:Edit` 权限的 API Token，**不要用全局密钥**）：
+
+```powershell
+$env:CLOUDFLARE_API_TOKEN = "你的 API Token"
+$env:CLOUDFLARE_ACCOUNT_ID = "你的账号 ID"
+npm run web:deploy
+```
+
+脚本会创建/复用 `fig-studio` 项目，把 `web-dist/` 直接上传，输出 `https://fig-studio.pages.dev`。
+也可以把 `web-dist/` 扔到任何静态托管（Netlify / Vercel / 自己的 Nginx）。
+
+浏览器端技术点：ZIP 用自写解析器、deflate 用 [fflate](https://github.com/101arrowz/fflate)、zstd 用 [fzstd](https://github.com/101arrowz/fzstd)、Kiwi 用 kiwi-schema 的浏览器可用构建，全部内联进一个 `web-bundle.js`（约 210 KB），无外部依赖、无 CDN。
 
 ---
 
@@ -156,12 +191,20 @@ fig-studio/
 │  │  ├─ fig-decode.js           命令行解码入口
 │  │  └─ analyze.js              命令行提炼入口
 │  └─ public/                    前端（原生 JS，零依赖）
+├─ src/web/                      浏览器版入口 + Node 兼容层（Buffer/fs/path/zlib）
 ├─ scripts/
-│  ├─ bundle.js                  打成一个 app.cjs
+│  ├─ bundle.js                  打成一个 app.cjs（exe 用）
+│  ├─ bundle-web.js              打成 web-bundle.js（浏览器用）
 │  ├─ build.js                   一键生成单文件 exe
+│  ├─ build-web.js               生成 web-dist/
+│  ├─ serve-web.js               本地预览 web-dist
+│  ├─ deploy-pages.js            直接部署到 Cloudflare Pages
 │  ├─ install.ps1 / uninstall.ps1
-├─ vendor/kiwi-schema/           唯一依赖，已内置（MIT），离线可用
+├─ vendor/
+│  ├─ kiwi-schema/               唯一依赖，已内置（MIT），离线可用
+│  └─ web-libs/                  fflate + fzstd（浏览器版用，MIT）
 ├─ test/smoke.js                 冒烟测试（npm test）
+├─ web-dist/                     在线版构建产物（gitignore）
 ├─ docs/screenshots/             界面截图
 ├─ 生成exe.cmd / 安装到开始菜单.cmd / 卸载.cmd
 ├─ 启动工作台(开发模式).cmd / 命令行解析.cmd
@@ -234,6 +277,12 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 
 **Q：导出目录在哪？**
 默认在 exe 所在目录的 `解析结果\`；界面左下角会显示完整路径，点它可打开。
+
+**Q：在线版安全吗？**
+安全。在线版是纯静态网页，所有解析都在浏览器里完成，`.fig` 不会发到任何服务器（托管方 Cloudflare 只提供 HTML/JS 文件）。
+
+**Q：在线版打不开？**
+`*.pages.dev` 在国内部分网络会被墙，需要代理；也可以给 Pages 项目绑定自己的域名（在 Cloudflare 控制台 → Pages → 自定义域）。
 
 **Q：换电脑能用吗？**
 能。exe 是自包含的，复制到任何 Windows 10/11 x64 机器上双击即可（首次启动可能被 SmartScreen 拦一下，选“仍要运行”）。

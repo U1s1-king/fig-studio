@@ -10,11 +10,21 @@
     "analyze": "node src/cli/analyze.js",
     "bundle": "node scripts/bundle.js",
     "build": "node scripts/build.js",
-    "test": "node test/smoke.js"
+    "test": "node test/smoke.js",
+    "web:build": "node scripts/build-web.js",
+    "web:serve": "node scripts/build-web.js && node scripts/serve-web.js",
+    "web:deploy": "node scripts/deploy-pages.js"
   },
   "engines": {
     "node": ">=22"
   },
-  "keywords": ["figma", "fig", "parser", "design-tokens", "preview", "windows-exe"],
+  "keywords": [
+    "figma",
+    "fig",
+    "parser",
+    "design-tokens",
+    "preview",
+    "windows-exe"
+  ],
   "license": "UNLICENSED"
 }

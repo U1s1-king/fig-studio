@@ -260,6 +260,10 @@ function svgPaths(node, ctx) {
   if (!paths.fill.length && !paths.stroke.length) return '';
   const w = node.size ? node.size.x : 0;
   const h = node.size ? node.size.y : 0;
+  /* 矢量图标允许用渐变的第一个颜色兜底；矩形/画板类节点不行——
+     它们的渐变已经画在 CSS background 上，再画一条实色 path 会把下面的内容盖住
+     （比如首页大图上盖一层深色渐变遮罩，实色 path 会让整块变成纯黑）。 */
+  const allowGradientFallback = node.type === 'VECTOR' || node.type === 'BOOLEAN_OPERATION';
   let inner = '';
   for (const p of paths.fill) {
     const paint = core.firstVisiblePaint(p.paints);
@@ -267,7 +271,7 @@ function svgPaths(node, ctx) {
     if (!paint || paint.type === 'IMAGE') continue;
     let fill = null;
     if (paint.type === 'SOLID' && paint.color) fill = cssColor(paint.color, ((paint.color.a == null ? 1 : paint.color.a)) * (paint.opacity == null ? 1 : paint.opacity));
-    else if (paint.stops && paint.stops[0] && paint.stops[0].color) fill = cssColor(paint.stops[0].color);
+    else if (allowGradientFallback && paint.stops && paint.stops[0] && paint.stops[0].color) fill = cssColor(paint.stops[0].color);
     if (!fill) continue;
     inner += '<path d="' + p.d + '" fill="' + fill + '" fill-rule="' + p.fillRule + '"></path>';
   }

@@ -2,8 +2,8 @@
 node_modules/
 
 # 构建产物
-build/
-dist/
+/build/
+/dist/
 .runtime/
 *.exe
 

@@ -382,6 +382,35 @@ window.__FIG_DIAG__ = function () {
   } catch (e) {
     out.byteRead = 'ERROR: ' + e.message;
   }
+
+  /* ---- 扩展诊断：排查浏览器环境是否篡改了 Uint8Array / Buffer ---- */
+  try {
+    out.globalBufferEqU8 = globalThis.Buffer === globalThis.Uint8Array;
+    out.privateBufferEqU8 = globalThis.__FIG_BUFFER__ === globalThis.Uint8Array;
+    out.privateBufferName = globalThis.__FIG_BUFFER__ && globalThis.__FIG_BUFFER__.name;
+    out.privateBufferHasRead = !!(globalThis.__FIG_BUFFER__ && globalThis.__FIG_BUFFER__.prototype &&
+      typeof globalThis.__FIG_BUFFER__.prototype.readUInt16LE === 'function');
+    out.localBufferHasRead = !!(Buffer && Buffer.prototype && typeof Buffer.prototype.readUInt16LE === 'function');
+    out.localBufferIsPrivate = Buffer === globalThis.__FIG_BUFFER__;
+    const d = Object.getOwnPropertyDescriptor(globalThis, 'Buffer');
+    out.bufferDescriptor = d ? { valueName: d.value && d.value.name, writable: d.writable, configurable: d.configurable } : null;
+    const u = new Uint8Array([1, 2, 3, 4]);
+    out.nativeUint8 = {
+      isInstance: u instanceof Uint8Array,
+      ctorName: Uint8Array.name,
+      looksNative: /\[native code\]/.test(Function.prototype.toString.call(Uint8Array)),
+      toStringHead: String(Uint8Array).slice(0, 120)
+    };
+    out.privateBufferFromWorks = null;
+    if (globalThis.__FIG_BUFFER__) {
+      try {
+        const b2 = globalThis.__FIG_BUFFER__.from(u);
+        out.privateBufferFromWorks = 'readUInt16LE=' + b2.readUInt16LE(0) + ', isBuffer=' + globalThis.__FIG_BUFFER__.isBuffer(b2);
+      } catch (e2) { out.privateBufferFromWorks = 'ERROR: ' + e2.message; }
+    }
+  } catch (e3) {
+    out.envProbeError = e3.message;
+  }
   return out;
 };
 

@@ -1,10 +1,19 @@
 /* ============================================================
  * 浏览器端 Buffer 兼容层（只实现本项目解码用到的 API）
  * 由 scripts/bundle-web.js 内联到 web 包最前面。
+ *
+ * 重要：这里把 FigBuffer 作为 __FIGBUF 变量返回给外层的 bundle，
+ * 模块内部直接闭包引用 __FIGBUF，不再依赖 window.Buffer——
+ * 某些浏览器扩展会往页面注入自己的 Buffer polyfill，
+ * 甚至覆盖 window.__FIG_BUFFER__，闭包引用可以完全不受影响。
  * ============================================================ */
-(function () {
+var __FIGBUF = (function () {
   'use strict';
-  if (typeof globalThis.Buffer === 'function' && globalThis.Buffer.__figShim) return;
+  if (globalThis.__FIG_BUFFER__ &&
+      globalThis.__FIG_BUFFER__.prototype &&
+      typeof globalThis.__FIG_BUFFER__.prototype.readUInt16LE === 'function') {
+    return globalThis.__FIG_BUFFER__;
+  }
 
   function dataViewOf(b) { return new DataView(b.buffer, b.byteOffset, b.byteLength); }
 
@@ -60,7 +69,7 @@
     }
   }
   FigBuffer.__figShim = true;
-  /* 私有引用：模块会优先用它，这样即使页面上的 Buffer 被浏览器扩展/其它脚本覆盖也不影响解码 */
+  /* 私有引用：模块闭包会直接用 __FIGBUF，不受页面全局 Buffer 影响 */
   globalThis.__FIG_BUFFER__ = FigBuffer;
   try {
     Object.defineProperty(globalThis, 'Buffer', {
@@ -69,4 +78,5 @@
   } catch (e) {
     try { globalThis.Buffer = FigBuffer; } catch (e2) { }
   }
+  return FigBuffer;
 })();

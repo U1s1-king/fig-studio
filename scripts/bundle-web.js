@@ -82,7 +82,7 @@ for (const [id, mod] of modules) {
   lines.push('  __filenameMap[' + JSON.stringify(id) + '] = ' + JSON.stringify(id) + ';');
   lines.push('  __modules[' + JSON.stringify(id) + '] = function (module, exports, require, __dirname, __filename) {');
   /* 模块内私有的 Buffer：防止页面全局 Buffer 被其它脚本覆盖后解码失败 */
-  lines.push('  var Buffer = globalThis.__FIG_BUFFER__ || globalThis.Buffer;');
+  lines.push('  var Buffer = __FIGBUF || globalThis.__FIG_BUFFER__ || globalThis.Buffer;');
   lines.push(mod.code);
   lines.push('  };');
 }

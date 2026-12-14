@@ -13,6 +13,7 @@ const state = {
   comp: { folder: 'all', q: '' },
   layer: { open: new Set(), sel: null, q: '' },
   modal: { type: null, id: null, zoom: 1, fit: 1, src: '', title: '' },
+  edit: { frameId: null, zoom: 1, overrides: {}, selected: null, history: [], redo: [] },
   parentMap: null,
   nodeMap: null,
   frameIndex: null,
@@ -90,7 +91,7 @@ function applyHashState() {
   const q = new URLSearchParams(location.search || '');
   const get = k => h.get(k) || q.get(k);
   const tab = get('tab');
-  const tabs = ['overview', 'preview', 'tokens', 'components', 'layers', 'assets', 'raw'];
+  const tabs = ['overview', 'preview', 'editor', 'tokens', 'components', 'layers', 'assets', 'raw'];
   if (tab && tabs.indexOf(tab) >= 0) {
     if (get('page')) state.preview.page = get('page');
     if (get('group')) state.preview.group = get('group');
@@ -158,6 +159,15 @@ function bindEvents() {
     if (e.key === 'Escape') {
       if (!$('#modal').classList.contains('hidden')) closeModal();
     }
+  });
+
+  /* 编辑器：iframe 里点中元素后发消息过来 */
+  window.addEventListener('message', e => {
+    const d = e.data || {};
+    if (d.type !== 'fig-edit:select') return;
+    const fr = document.getElementById('editFrame');
+    if (!fr || e.source !== fr.contentWindow) return;
+    selectEditNode(d.id);
   });
 
   /* 内容区事件委托 */
@@ -235,6 +245,7 @@ function onParsed(data) {
   state.preview = { page: 'all', group: 'all', q: '' };
   state.comp = { folder: 'all', q: '' };
   state.layer = { open: new Set(), sel: null, q: '' };
+  state.edit = { frameId: null, zoom: 1, overrides: {}, selected: null, history: [], redo: [] };
   buildIndexes();
   if (!LOCAL && !/^#job=[0-9a-f]+/.test(location.hash || '')) history.replaceState(null, '', '#job=' + data.id);
   const i = data.info;
@@ -329,6 +340,7 @@ async function exportAll() {
     toast('正在浏览器里打包…');
     setTimeout(() => {
       try {
+        if (LOCAL.setEditOverrides) LOCAL.setEditOverrides(state.edit.overrides);
         const r = LOCAL.exportZip();
         toast('已生成 ' + r.name + '（' + fmtBytes(r.size) + '），正在下载');
       } catch (e) {
@@ -339,7 +351,11 @@ async function exportAll() {
   }
   toast('正在导出…');
   try {
-    const r = await fetch(jobBase() + '/export', { method: 'POST' }).then(x => x.json());
+    const r = await fetch(jobBase() + '/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ editOverrides: state.edit.overrides || {} })
+    }).then(x => x.json());
     if (r.error) return toast(r.error, true);
     state.outputDir = r.dir;
     $('#outDirText').textContent = r.dir;
@@ -353,10 +369,13 @@ async function exportAll() {
 function render() {
   if (!state.data) return;
   const c = $('#content');
-  const map = { overview: renderOverview, preview: renderPreview, tokens: renderTokens, components: renderComponents, layers: renderLayers, assets: renderAssets, raw: renderRaw };
+  const map = { overview: renderOverview, preview: renderPreview, editor: renderEditor, tokens: renderTokens, components: renderComponents, layers: renderLayers, assets: renderAssets, raw: renderRaw };
   c.innerHTML = (map[state.tab] || renderOverview)();
   if (state.tab === 'layers') renderLayersDetail();
   mountLocalFrames();
+  if (state.tab === 'editor') mountEditorFrame();
+  /* 预览/组件 iframe 也套用编辑器里的修改 */
+  $$('iframe[data-local-frame],iframe[data-ov-wire]').forEach(wireFrameOverrides);
   if (LOCAL) { const mn = document.getElementById('modalOpenNew'); if (mn) mn.style.display = 'none'; }
 }
 
@@ -783,6 +802,22 @@ async function onContentClick(e) {
     const a = act.getAttribute('data-act');
     if (a === 'export') return exportAll();
     if (a === 'preview-all') return setTab('preview');
+    if (a === 'edit-undo') return editUndo();
+    if (a === 'edit-redo') return editRedo();
+    if (a === 'edit-reset') return editResetAll();
+    if (a === 'edit-export-overrides') return editExportOverrides();
+    if (a === 'edit-export-html') return editExportHtml();
+    if (a === 'edit-select-parent') {
+      const cur = state.edit.selected;
+      const p = cur && state.parentMap.get(cur);
+      if (p) selectEditNode(p.id);
+      return;
+    }
+    if (a === 'edit-reset-node') {
+      const id = state.edit.selected;
+      if (id) { delete state.edit.overrides[id]; pushOverrides(); refreshInspector(); updateEditorStatus(); }
+      return;
+    }
     if (a === 'copy-css') { copyText(tokensToCss()); return toast('CSS 变量已复制'); }
     if (a === 'copy-json') { copyText(JSON.stringify(f.tokens, null, 2)); return toast('设计标准 JSON 已复制'); }
     if (a === 'layer-expand') { expandAll(state.data.tree); render(); return; }
@@ -872,10 +907,13 @@ async function onContentClick(e) {
 function onContentChange(e) {
   const t = e.target;
   if (t.dataset.filter === 'page') { state.preview.page = t.value; render(); }
+  if (t.dataset.filter === 'edit-frame') { state.edit.frameId = t.value; state.edit.selected = null; render(); }
+  if (t.dataset.edit) onEditInput(t);
 }
 let inputTimer = null;
 function onContentInput(e) {
   const t = e.target;
+  if (t.dataset.edit) { onEditInput(t); return; }
   if (t.dataset.filter === 'q') {
     state.preview.q = t.value.trim();
     clearTimeout(inputTimer);
@@ -898,6 +936,8 @@ document.addEventListener('click', e => {
   if (f) { state.comp.folder = f.getAttribute('data-folder'); render(); return; }
   const at = e.target.closest('[data-asset-tab]');
   if (at) { state.assetsFilter = at.getAttribute('data-asset-tab'); render(); return; }
+  const ez = e.target.closest('[data-zoom]');
+  if (ez) { state.edit.zoom = Number(ez.getAttribute('data-zoom')) || 1; render(); return; }
   const open = e.target.closest('[data-open-frame],[data-open-symbol],[data-open-asset]');
   /* 这些已在 onContentClick 处理，这里避免重复 */
 });
@@ -1001,4 +1041,298 @@ async function copyText(text) {
   ta.select();
   try { document.execCommand('copy'); } catch (e) { /* ignore */ }
   ta.remove();
+}
+
+/* ================= 编辑器 ================= */
+function editorFrames() {
+  if (!state.data) return [];
+  const out = [];
+  for (const pg of state.data.pages) {
+    for (const f of pg.frames) if (f.kind === 'render') out.push(Object.assign({ page: pg.name }, f));
+  }
+  return out;
+}
+function pickEditorFrame() {
+  const list = editorFrames();
+  if (!list.length) return null;
+  if (state.edit.frameId) {
+    const hit = list.find(f => f.id === state.edit.frameId);
+    if (hit) return hit;
+  }
+  /* 默认挑一个「成品界面」：成品页 > 设计系统页，移动/桌面画板 > 组件缩略图 */
+  const pageMap = new Map(state.data.pages.map(pg => [pg.name, pg]));
+  const badName = /thumbnail|cover|banner|preview|poster|hero|palette|token|style|guide|brand/i;
+  const scoreOf = f => {
+    const pg = pageMap.get(f.page);
+    let sc = (pg ? pageScore(pg) : 0) * 20;
+    if (f.group === 'mobile') sc += 40;
+    else if (f.group === 'desktop') sc += 25;
+    else if (f.group === 'component') sc -= 80;
+    if (badName.test(f.name || '')) sc -= 60;
+    if (badName.test(f.page || '')) sc -= 40;
+    if (f.w >= 300 && f.h >= 300) sc += 15;
+    return sc;
+  };
+  list.sort((a, b) => scoreOf(b) - scoreOf(a));
+  const pick = list[0];
+  state.edit.frameId = pick.id;
+  if (pick.w > 1400 && (state.edit.zoom || 1) === 1) state.edit.zoom = 0.5;
+  return pick;
+}
+
+function renderEditor() {
+  if (!state.data) return '';
+  const list = editorFrames();
+  if (!list.length) return '<div class="empty-hint">这个文件里没有可渲染的画板（可能全是截图画板），暂时没法编辑。</div>';
+  const f = pickEditorFrame();
+  const zoom = state.edit.zoom || 1;
+  const count = Object.keys(state.edit.overrides).length;
+  let html = '<div class="toolbar editor-toolbar">' +
+    '<b style="font-size:15px">编辑器</b>' +
+    '<select data-filter="edit-frame" title="选择要编辑的画板">' +
+    list.map(x => '<option value="' + esc(x.id) + '"' + (x.id === f.id ? ' selected' : '') + '>' + esc(x.page + ' / ' + normFrameName(x.name)) + ' · ' + x.w + '×' + x.h + '</option>').join('') +
+    '</select>' +
+    '<div class="seg" data-filter="edit-zoom">' + [0.25, 0.5, 1, 2].map(z =>
+      '<button data-zoom="' + z + '" class="' + (Math.abs(zoom - z) < 1e-6 ? 'on' : '') + '">' + Math.round(z * 100) + '%</button>').join('') + '</div>' +
+    '<span class="grow"></span>' +
+    '<span class="count">' + (count ? '已修改 ' + count + ' 个节点' : '点画板里的元素开始修改') + '</span>' +
+    '<button class="btn tiny ghost" data-act="edit-undo"' + (state.edit.history.length ? '' : ' disabled') + '>撤销</button>' +
+    '<button class="btn tiny ghost" data-act="edit-redo"' + (state.edit.redo.length ? '' : ' disabled') + '>重做</button>' +
+    '<button class="btn tiny ghost" data-act="edit-reset"' + (count ? '' : ' disabled') + '>清空修改</button>' +
+    '<button class="btn tiny" data-act="edit-export-overrides"' + (count ? '' : ' disabled') + '>导出修改 JSON</button>' +
+    '<button class="btn tiny ghost" data-act="edit-export-html">导出修改后 HTML</button>' +
+    '</div>';
+  html += '<div class="editor-layout"><div class="editor-canvas" id="editorCanvas">' +
+    '<iframe id="editFrame" scrolling="no"></iframe></div>' +
+    '<aside class="inspector" id="inspector">' + inspectorHtml() + '</aside></div>';
+  return html;
+}
+
+function mountEditorFrame() {
+  const f = pickEditorFrame();
+  if (!f) return;
+  const fr = document.getElementById('editFrame');
+  if (!fr) return;
+  const zoom = state.edit.zoom || 1;
+  fr.style.width = Math.round(f.w * zoom) + 'px';
+  fr.style.height = Math.round(f.h * zoom) + 'px';
+  fr.onload = () => setTimeout(pushOverrides, 30);
+  if (LOCAL) fr.srcdoc = LOCAL.previewHtml(f.id, zoom, null, true);
+  else fr.src = previewSrc(f.id, zoom, null) + '&edit=1';
+}
+
+function pushOverrides() {
+  const fr = document.getElementById('editFrame');
+  if (fr && fr.contentWindow && typeof fr.contentWindow.__figApplyOverrides === 'function') {
+    try { fr.contentWindow.__figApplyOverrides(state.edit.overrides, state.edit.selected); } catch (e) { /* ignore */ }
+    return true;
+  }
+  /* 服务端模式 iframe 还在加载时，重试几次 */
+  if (fr && !fr.dataset.applyRetry) {
+    fr.dataset.applyRetry = '1';
+    let n = 0;
+    const timer = setInterval(() => {
+      n++;
+      const ok = fr.contentWindow && typeof fr.contentWindow.__figApplyOverrides === 'function';
+      if (ok) {
+        clearInterval(timer);
+        delete fr.dataset.applyRetry;
+        try { fr.contentWindow.__figApplyOverrides(state.edit.overrides, state.edit.selected); } catch (e) { }
+      } else if (n > 40) {
+        clearInterval(timer);
+        delete fr.dataset.applyRetry;
+      }
+    }, 120);
+  }
+}
+
+function wireFrameOverrides(fr) {
+  if (!fr || fr.dataset.ovWired) return;
+  fr.dataset.ovWired = '1';
+  fr.addEventListener('load', () => {
+    const ov = state.edit.overrides;
+    if (!ov || !Object.keys(ov).length) return;
+    try {
+      if (fr.contentWindow && typeof fr.contentWindow.__figApplyOverrides === 'function') {
+        fr.contentWindow.__figApplyOverrides(ov, null);
+      }
+    } catch (e) { /* ignore */ }
+  });
+}
+
+function selectEditNode(id) {
+  state.edit.selected = id;
+  refreshInspector();
+  pushOverrides();
+}
+
+function refreshInspector() {
+  const box = document.getElementById('inspector');
+  if (box) box.innerHTML = inspectorHtml();
+}
+
+function liveOf(id) {
+  const fr = document.getElementById('editFrame');
+  try {
+    if (fr && fr.contentWindow && typeof fr.contentWindow.__figGetLive === 'function') return fr.contentWindow.__figGetLive(id);
+  } catch (e) { /* ignore */ }
+  return null;
+}
+
+function toHex(css) {
+  if (!css) return '#ffffff';
+  const m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/i.exec(css);
+  if (m) return '#' + [1, 2, 3].map(i => Math.max(0, Math.min(255, Math.round(Number(m[i])))).toString(16).padStart(2, '0')).join('');
+  if (/^#[0-9a-f]{6}$/i.test(css)) return css.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(css)) return '#' + css.slice(1).split('').map(c => c + c).join('');
+  return '#ffffff';
+}
+function numOf(css) {
+  const v = parseFloat(String(css || '').replace(/[^\d.\-]/g, ''));
+  return isNaN(v) ? '' : Math.round(v * 100) / 100;
+}
+
+function inspectorHtml() {
+  const id = state.edit.selected;
+  if (!id) {
+    return '<h3>属性</h3><div class="inspector-hint">在左边画板里<b>点一下</b>文字或图形，就能在这里修改。<br><br>' +
+      '· 文字：改文案、颜色、字号、字重、字距<br>' +
+      '· 图形：改填充色、圆角、透明度<br>' +
+      '· 位置：X/Y 偏移<br><br>' +
+      '所有修改只影响当前预览和导出，<b>不会改动 .fig 源文件</b>，随时可以「清空修改」。</div>';
+  }
+  const n = state.nodeMap.get(id) || {};
+  const live = liveOf(id) || {};
+  const ov = state.edit.overrides[id] || {};
+  const isText = n.type === 'TEXT' || n.text != null;
+  const F = (label, inner) => '<div class="field"><label>' + label + '</label>' + inner + '</div>';
+
+  let html = '<h3>' + esc(n.name || n.type || id) + ' <span class="dim" style="font-weight:400">' + esc(n.type || '') + '</span></h3>' +
+    '<div class="dim editor-node-id">' + esc(id) + ' · ' + (n.w || 0) + '×' + (n.h || 0) + '</div>';
+
+  if (isText) {
+    html += F('文案', '<textarea data-edit="text">' + esc(ov.text != null ? ov.text : (n.text || live.text || '')) + '</textarea>');
+    html += F('文字色', '<input type="color" data-edit="color" value="' + toHex(ov.color || live.color) + '">');
+    html += F('字号', '<input type="number" step="1" min="1" data-edit="fontSize" value="' + (ov.fontSize != null ? ov.fontSize : numOf(live.fontSize)) + '">');
+    html += F('字重', '<select data-edit="fontWeight">' + ['300', '400', '500', '600', '700', '800'].map(w =>
+      '<option value="' + w + '"' + (String(ov.fontWeight || numOf(live.fontWeight) || '400') === w ? ' selected' : '') + '>' + w + '</option>').join('') + '</select>');
+    html += F('字距', '<input type="number" step="0.5" data-edit="letterSpacing" value="' + (ov.letterSpacing != null ? ov.letterSpacing : 0) + '">');
+  } else {
+    html += F('填充色', '<input type="color" data-edit="bg" value="' + toHex(ov.bg || live.bg) + '">');
+    html += F('圆角', '<input type="number" step="1" min="0" data-edit="radius" value="' + (ov.radius != null ? ov.radius : numOf(live.radius)) + '">');
+    html += F('透明度', '<input type="number" step="5" min="0" max="100" data-edit="opacity" value="' + Math.round((ov.opacity != null ? Number(ov.opacity) : (numOf(live.opacity) || 1)) * 100) + '">');
+  }
+  html += F('X 偏移', '<input type="number" step="1" data-edit="dx" value="' + (ov.dx || 0) + '">');
+  html += F('Y 偏移', '<input type="number" step="1" data-edit="dy" value="' + (ov.dy || 0) + '">');
+  html += '<div class="field"><label>可见</label><label class="check"><input type="checkbox" data-edit="hidden"' + (ov.hidden ? ' checked' : '') + '> 隐藏这个元素</label></div>';
+  html += '<div class="row" style="margin-top:12px;gap:8px">' +
+    '<button class="btn tiny ghost" data-act="edit-select-parent">选中父级</button>' +
+    '<button class="btn tiny ghost" data-act="edit-reset-node">重置该元素</button></div>';
+  return html;
+}
+
+function onEditInput(t) {
+  const id = state.edit.selected;
+  if (!id) return;
+  const key = t.dataset.edit;
+  let val;
+  if (key === 'hidden') val = !!t.checked;
+  else if (key === 'opacity') val = t.value === '' ? '' : Math.max(0, Math.min(1, Number(t.value) / 100));
+  else if (t.type === 'number') val = t.value === '' ? '' : Number(t.value);
+  else val = t.value;
+  setEditProp(id, key, val);
+}
+
+function setEditProp(id, key, val) {
+  const ov = state.edit.overrides;
+  let cur = ov[id] || {};
+  state.edit.history.push({ frameId: state.edit.frameId, overrides: JSON.stringify(ov) });
+  if (state.edit.history.length > 100) state.edit.history.shift();
+  state.edit.redo = [];
+  if (key === 'hidden') {
+    if (val) cur.hidden = true; else delete cur.hidden;
+  } else if (val === '' || val == null) {
+    delete cur[key];
+  } else {
+    cur[key] = val;
+  }
+  if (Object.keys(cur).length) ov[id] = cur; else delete ov[id];
+  pushOverrides();
+  updateEditorStatus();
+}
+
+function applyOverridesState(json) {
+  state.edit.overrides = JSON.parse(json || '{}');
+  pushOverrides();
+  refreshInspector();
+  updateEditorStatus();
+}
+
+function updateEditorStatus() {
+  const count = Object.keys(state.edit.overrides).length;
+  const toolbar = document.querySelector('.editor-toolbar');
+  if (!toolbar) return;
+  const c = toolbar.querySelector('.count');
+  if (c) c.textContent = count ? ('已修改 ' + count + ' 个节点') : '点画板里的元素开始修改';
+  const setDis = (act, dis) => { const b = toolbar.querySelector('[data-act="' + act + '"]'); if (b) b.disabled = dis; };
+  setDis('edit-reset', !count);
+  setDis('edit-export-overrides', !count);
+  setDis('edit-undo', !state.edit.history.length);
+  setDis('edit-redo', !state.edit.redo.length);
+}
+
+function editUndo() {
+  if (!state.edit.history.length) return;
+  state.edit.redo.push({ frameId: state.edit.frameId, overrides: JSON.stringify(state.edit.overrides) });
+  const prev = state.edit.history.pop();
+  applyOverridesState(prev.overrides);
+}
+function editRedo() {
+  if (!state.edit.redo.length) return;
+  state.edit.history.push({ frameId: state.edit.frameId, overrides: JSON.stringify(state.edit.overrides) });
+  const next = state.edit.redo.pop();
+  applyOverridesState(next.overrides);
+}
+function editResetAll() {
+  if (!Object.keys(state.edit.overrides).length) return;
+  state.edit.history.push({ frameId: state.edit.frameId, overrides: JSON.stringify(state.edit.overrides) });
+  state.edit.redo = [];
+  state.edit.overrides = {};
+  pushOverrides();
+  refreshInspector();
+  updateEditorStatus();
+  toast('已清空编辑器修改');
+}
+
+function downloadText(name, text, mime) {
+  const blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 6000);
+}
+
+function editExportOverrides() {
+  const payload = {
+    fileName: state.data.info.fileName + '.fig',
+    generatedAt: new Date().toISOString(),
+    note: '编辑器里对文字/颜色/圆角/透明度/位置/可见性的修改，按节点 id 记录。',
+    overrides: state.edit.overrides
+  };
+  downloadText('编辑覆盖.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+  toast('已导出 编辑覆盖.json');
+}
+
+function editExportHtml() {
+  const fr = document.getElementById('editFrame');
+  let html = null;
+  try {
+    if (fr && fr.contentDocument) html = '<!DOCTYPE html>\n' + fr.contentDocument.documentElement.outerHTML;
+  } catch (e) { html = null; }
+  if (!html) return toast('还没法导出：画板可能还在加载，稍等再试', true);
+  downloadText((state.data.info.fileName || 'preview') + '-修改后.html', html, 'text/html;charset=utf-8');
+  toast('已导出修改后的 HTML');
 }

@@ -155,13 +155,13 @@ function parseJob(name, buffer) {
 }
 
 /* ---------- 渲染预览 ---------- */
-function previewFramePage(job, frameId, zoom, bg, highlightId) {
+function previewFramePage(job, frameId, zoom, bg, highlightId, editable) {
   const doc = job.doc;
   const node = doc.byId.get(frameId);
   if (!node) return null;
   const r = render.createRenderer(doc, { imgUrl: h => '/api/job/' + job.id + '/image/' + h });
   const art = r.renderArtboard(node);
-  return render.artboardPageHTML(art, { zoom: zoom || 1, background: bg || '#101014', highlightId });
+  return render.artboardPageHTML(art, { zoom: zoom || 1, background: bg || '#101014', highlightId, editable: !!editable });
 }
 function previewSymbolPage(job, symbolId, zoom) {
   const doc = job.doc;
@@ -334,6 +334,14 @@ function exportJob(job) {
     fs.writeFileSync(path.join(dir, '预览.html'), render.galleryPageHTML(previewItems, { title: a.info.fileName + ' 预览' }));
   }
 
+  if (job.editOverrides && Object.keys(job.editOverrides).length) {
+    fs.writeFileSync(path.join(dir, '编辑覆盖.json'), JSON.stringify({
+      fileName: a.info.fileName,
+      note: '编辑器里对文字/颜色/圆角/透明度/位移的修改（按节点 id）。在网页里可再次导入应用。',
+      overrides: job.editOverrides
+    }, null, 2));
+  }
+
   const readme = [
     a.info.fileName + ' · 解析结果',
     '================================',
@@ -443,7 +451,7 @@ const server = http.createServer(async (req, res) => {
         return res.end(im.buf);
       }
       if (req.method === 'GET' && sub === 'preview') {
-        const html = previewFramePage(job, u.searchParams.get('frame'), Math.min(4, Math.max(0.05, Number(u.searchParams.get('zoom')) || 1)), u.searchParams.get('bg'), u.searchParams.get('hl'));
+        const html = previewFramePage(job, u.searchParams.get('frame'), Math.min(4, Math.max(0.05, Number(u.searchParams.get('zoom')) || 1)), u.searchParams.get('bg'), u.searchParams.get('hl'), u.searchParams.get('edit') === '1');
         if (html == null) { res.writeHead(404); return res.end('画板不存在'); }
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
         return res.end(html);
@@ -467,6 +475,16 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === 'POST' && sub === 'export') {
         try {
+          /* 前端编辑器里的修改（可选）：随导出一起写进「编辑覆盖.json」 */
+          try {
+            const raw = await readBody(req, 32 * 1024 * 1024);
+            if (raw && raw.length) {
+              const body = JSON.parse(raw.toString('utf8'));
+              if (body && body.editOverrides && Object.keys(body.editOverrides).length) {
+                job.editOverrides = body.editOverrides;
+              }
+            }
+          } catch (e2) { /* 没有 body 或不是 JSON 都忽略 */ }
           const dir = exportJob(job);
           return json(res, 200, { ok: true, dir });
         } catch (e) {

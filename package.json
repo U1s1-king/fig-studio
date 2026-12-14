@@ -1,8 +1,8 @@
 {
   "name": "fig-studio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Figma .fig 本地解析工作台：设计标准 / 组件 / 页面预览 / 图片资源，一键导出，可打包成单文件 exe",
+  "description": "Figma .fig 解析工作台：设计标准 / 组件 / 页面预览 / 内置编辑器，可导出、可打包成单文件 exe，也可纯浏览器运行",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
@@ -13,7 +13,8 @@
     "test": "node test/smoke.js",
     "web:build": "node scripts/build-web.js",
     "web:serve": "node scripts/build-web.js && node scripts/serve-web.js",
-    "web:deploy": "node scripts/deploy-pages.js"
+    "web:deploy": "node scripts/deploy-pages.js",
+    "package": "node scripts/package.js"
   },
   "engines": {
     "node": ">=22"
@@ -24,7 +25,9 @@
     "parser",
     "design-tokens",
     "preview",
-    "windows-exe"
+    "editor",
+    "windows-exe",
+    "offline"
   ],
-  "license": "UNLICENSED"
+  "license": "MIT"
 }

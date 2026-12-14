@@ -497,6 +497,10 @@ const PAGE_CSS = `
   .art{position:relative;overflow:hidden;background:transparent}
   .fn{pointer-events:none}
   .fn.hl{outline:2px solid #ff3b81;outline-offset:0;box-shadow:0 0 0 4px rgba(255,59,129,.35)!important;z-index:99999}
+  /* 编辑模式：允许点击元素；选中元素高亮 */
+  body.fig-editing .fn{pointer-events:auto;cursor:crosshair}
+  .fn.fig-sel{outline:2px solid #6ea8ff!important;outline-offset:0;box-shadow:0 0 0 4px rgba(110,168,255,.35)!important;z-index:99998}
+  body.fig-editing .fn:hover{outline:1px dashed rgba(110,168,255,.7);outline-offset:0}
 `;
 
 const IFRAME_SCRIPT = `
@@ -515,6 +519,96 @@ const IFRAME_SCRIPT = `
   });
 `;
 
+/* 编辑模式脚本：元素选中 → 通知父页面；父页面把「修改覆盖」传回来实时应用。
+   所有修改都只改 DOM 的 style / textContent，不改原始解析数据，随时可重置。 */
+const EDIT_SCRIPT = `
+  (function () {
+    var ORIG = new WeakMap();
+    function save(el, prop) {
+      var o = ORIG.get(el);
+      if (!o) { o = {}; ORIG.set(el, o); }
+      if (!(prop in o)) o[prop] = el.style.getPropertyValue(prop);
+      return o[prop];
+    }
+    function setP(el, prop, val) {
+      save(el, prop);
+      if (val == null || val === '') el.style.removeProperty(prop);
+      else el.style.setProperty(prop, String(val));
+    }
+    function restore(el) {
+      var o = ORIG.get(el);
+      if (o) {
+        Object.keys(o).forEach(function (p) {
+          el.style.removeProperty(p);
+          if (o[p]) el.style.setProperty(p, o[p]);
+        });
+      }
+      if (el.__figOrigText != null) { el.textContent = el.__figOrigText; el.__figOrigText = null; }
+      el.classList.remove('fig-sel');
+    }
+    function elMap() {
+      var m = {};
+      document.querySelectorAll('.fn[data-id]').forEach(function (el) {
+        if (!(el.dataset.id in m)) m[el.dataset.id] = el;
+      });
+      return m;
+    }
+    window.__figApplyOverrides = function (overrides, selectedId) {
+      var all = document.querySelectorAll('.fn');
+      for (var i = 0; i < all.length; i++) restore(all[i]);
+      var map = elMap();
+      var ids = Object.keys(overrides || {});
+      for (var j = 0; j < ids.length; j++) {
+        var el = map[ids[j]];
+        if (!el) continue;
+        var o = overrides[ids[j]] || {};
+        if (o.hidden) setP(el, 'display', 'none');
+        if (o.bg) setP(el, 'background', o.bg);
+        if (o.color) setP(el, 'color', o.color);
+        if (o.radius != null && o.radius !== '') setP(el, 'border-radius', Number(o.radius) + 'px');
+        if (o.opacity != null && o.opacity !== '') setP(el, 'opacity', o.opacity);
+        if (o.fontSize != null && o.fontSize !== '') setP(el, 'font-size', Number(o.fontSize) + 'px');
+        if (o.fontWeight != null && o.fontWeight !== '') setP(el, 'font-weight', o.fontWeight);
+        if (o.letterSpacing != null && o.letterSpacing !== '') setP(el, 'letter-spacing', Number(o.letterSpacing) + 'px');
+        if (o.dx || o.dy) setP(el, 'translate', (Number(o.dx) || 0) + 'px ' + (Number(o.dy) || 0) + 'px');
+        if (o.text != null && o.text !== '') {
+          if (el.__figOrigText == null) el.__figOrigText = el.textContent;
+          if (el.textContent !== o.text) el.textContent = o.text;
+        }
+      }
+      if (selectedId && map[selectedId]) map[selectedId].classList.add('fig-sel');
+    };
+    window.__figGetLive = function (id) {
+      var map = elMap();
+      var el = map[id];
+      if (!el) return null;
+      var cs = getComputedStyle(el);
+      return {
+        text: el.textContent,
+        color: el.style.color || cs.color,
+        bg: el.style.background || cs.backgroundColor,
+        radius: el.style.borderRadius || cs.borderRadius,
+        opacity: el.style.opacity || cs.opacity,
+        fontSize: el.style.fontSize || cs.fontSize,
+        fontWeight: el.style.fontWeight || cs.fontWeight,
+        width: cs.width, height: cs.height
+      };
+    };
+    document.addEventListener('click', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('.fn[data-id]') : null;
+      if (!el) return;
+      e.preventDefault();
+      e.stopPropagation();
+      parent.postMessage({ type: 'fig-edit:select', id: el.dataset.id }, '*');
+    }, true);
+    window.addEventListener('message', function (e) {
+      var d = e.data || {};
+      if (d.type === 'fig-edit:apply') window.__figApplyOverrides(d.overrides, d.selected);
+    });
+    document.body.classList.add('fig-editing');
+  })();
+`;
+
 function artboardPageHTML(art, opts) {
   opts = opts || {};
   const zoom = opts.zoom || 1;
@@ -528,7 +622,9 @@ function artboardPageHTML(art, opts) {
     '<div class="stage"><div class="art" style="width:' + w + 'px;height:' + h + 'px">' + art.html + '</div></div>' +
     '<script>' + IFRAME_SCRIPT +
     (opts.highlightId ? 'setTimeout(function(){highlight(' + JSON.stringify(opts.highlightId) + ')},80);' : '') +
-    '<\/script></body></html>';
+    '<\/script>' +
+    (opts.editable ? '<script>' + EDIT_SCRIPT + '<\/script>' : '') +
+    '</body></html>';
 }
 
 /* 多个画板排一页（后端导出 HTML 总览用） */

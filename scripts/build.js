@@ -289,7 +289,7 @@ class Launcher
 fs.writeFileSync(csPath, cs, 'utf8');
 
 ensureDir(DIST);
-const outExe = path.join(DIST, PRODUCT + '.exe');
+const outExe = process.env.OUT_EXE ? path.resolve(process.env.OUT_EXE) : path.join(DIST, PRODUCT + '.exe');
 for (const f of [outExe]) { try { fs.unlinkSync(f); } catch (e) { } }
 execFileSync(CSC, [
   '/nologo',

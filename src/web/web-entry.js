@@ -164,7 +164,7 @@ function imageUrl(hash) {
   return url;
 }
 
-function previewHtml(frameId, zoom, highlightId) {
+function previewHtml(frameId, zoom, highlightId, editable) {
   if (!job) return '';
   const node = job.doc.byId.get(frameId);
   if (!node) return '';
@@ -172,7 +172,8 @@ function previewHtml(frameId, zoom, highlightId) {
   const art = r.renderArtboard(node);
   return render.artboardPageHTML(art, {
     zoom: Math.min(4, Math.max(0.05, Number(zoom) || 1)),
-    highlightId: highlightId || null
+    highlightId: highlightId || null,
+    editable: !!editable
   });
 }
 
@@ -261,6 +262,14 @@ function buildShotsHtml(j) {
     '</style></head><body><h1>' + a.info.fileName + ' · 截图</h1>' + body + '</body></html>';
 }
 
+let editOverrides = null;
+function setEditOverrides(obj) {
+  editOverrides = obj && typeof obj === 'object' ? obj : null;
+  if (job && job.analysis && editOverrides) {
+    job.analysis.info.editOverrides = Object.keys(editOverrides).length;
+  }
+}
+
 function exportZip() {
   if (!job) throw new Error('还没有解析结果');
   const { doc, analysis: a } = job;
@@ -276,6 +285,13 @@ function exportZip() {
   put('outline.txt', fd.buildOutline(doc.msg));
   put('screens-text.md', fd.buildScreens(doc.msg));
   put('schema.txt', doc.schemaText);
+  if (editOverrides && Object.keys(editOverrides).length) {
+    put('编辑覆盖.json', JSON.stringify({
+      fileName: a.info.fileName,
+      note: '编辑器里对文字/颜色/圆角/透明度/位移的修改（按节点 id）。',
+      overrides: editOverrides
+    }, null, 2));
+  }
 
   const dropped = new Set(['blobs', 'derivedTextData', 'derivedSymbolData', 'sharedSymbolMappings', 'unflatteningMappings']);
   put('export.json', JSON.stringify(doc.msg, (k, v) => {
@@ -422,6 +438,7 @@ window.FigStudioLocal = {
   frameArt: frameArt,
   symbolArt: symbolArt,
   previewHtml: previewHtml,
+  setEditOverrides: setEditOverrides,
   symbolHtml: symbolHtml,
   fileText(name) { return textOf(name); },
   fileDownloadUrl(name) { return textBlobUrl(textOf(name)); },

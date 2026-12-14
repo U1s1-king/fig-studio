@@ -7,6 +7,7 @@
 - **页面预览**：稿子里自带整页截图的直接看原图；没有截图的按节点树近似渲染成 HTML
 - **图层结构**：完整节点树，可在预览里高亮定位
 - **图片资源**：全部内嵌图片的尺寸、体积、引用关系
+- **内置编辑器**：解析后直接在界面里改文字/颜色/字号/圆角/透明度/位置，实时预览，可导出修改后的 HTML 和修改记录
 - **一键导出**：`提炼.md`、结构化 JSON、节点树、图片、可双击打开的离线 `预览.html`
 
 全程离线：文件只在本机解析，不上传、不需要 Figma 账号、不联网。
@@ -28,6 +29,8 @@
 ![概览](docs/screenshots/01-overview.png)
 
 ![页面预览](docs/screenshots/05-saint-preview.png)
+
+![内置编辑器](docs/screenshots/10-editor.png)
 
 ---
 
@@ -66,7 +69,26 @@ node src/server.js "D:\某文件.fig"   # 启动时直接解析
 
 ---
 
-## 二、打包单文件 exe
+## 二、内置编辑器（改稿预览）
+
+解析完成后，左侧点 **「编辑器」**：
+
+- 点画板里的**文字 / 色块 / 图标**选中元素，右侧属性面板可改：
+  - 文字：**文案、颜色、字号、字重、字距**
+  - 图形：**填充色、圆角、透明度**
+  - 通用：**X/Y 偏移、隐藏/显示**
+- 所有修改**实时预览**；「撤销 / 重做 / 清空修改 / 重置该元素」随时回退
+- 只改当前浏览器里的预览和导出，**不会改动你的 `.fig` 源文件**
+- 可以 **导出修改 JSON**（按节点 id 记录所有修改，可再次导入/交给程序处理）
+- 也可以 **导出修改后 HTML**（单页，直接打开就是改完的样子）
+- 点「导出全部」时，修改记录会一起写进导出目录的 `编辑覆盖.json`
+
+> 说明：这是「预览级」编辑器——改的是渲染出来的 DOM（文字/颜色/尺寸/位置等样式），
+> 不是 Figma 那种矢量重绘。适合做快速改文案、配色预览、导出给前端参考。
+
+---
+
+## 三、打包单文件 exe
 
 双击 **`生成exe.cmd`**，或者：
 
@@ -88,7 +110,7 @@ npm run build
 
 ---
 
-## 二点五、构建 / 部署在线版（Cloudflare Pages）
+## 四、构建 / 部署在线版（Cloudflare Pages）
 
 ```powershell
 npm run web:build        # 生成 web-dist/（index.html + app.js + web-bundle.js + style.css）
@@ -114,7 +136,7 @@ npm run web:deploy
 
 ---
 
-## 三、界面里有什么
+## 五、界面里有什么
 
 | 页面 | 内容 |
 | --- | --- |
@@ -146,7 +168,7 @@ npm run web:deploy
 
 ---
 
-## 四、命令行（不打开界面）
+## 六、命令行（不打开界面）
 
 ```powershell
 # 解码：节点树 / 文案 / 图片 / JSON（产物和以前一样）
@@ -160,7 +182,7 @@ node src/cli/analyze.js "D:\输出目录"
 
 ---
 
-## 五、预览是怎么实现的（为什么叫“近似渲染”）
+## 七、预览是怎么实现的（为什么叫“近似渲染”）
 
 `.fig` 是 Figma 的私有格式，本地没有官方渲染器。这里不依赖 Figma，把节点树直接翻译成 HTML/CSS：
 
@@ -179,7 +201,7 @@ node src/cli/analyze.js "D:\输出目录"
 
 ---
 
-## 六、目录结构
+## 八、目录结构
 
 ```
 fig-studio/
@@ -218,7 +240,7 @@ fig-studio/
 
 ---
 
-## 七、开发 / 测试
+## 九、开发 / 测试
 
 ```powershell
 npm test                 # 冒烟测试：解码 → 提炼 → 渲染 → Markdown
@@ -236,7 +258,7 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 
 ---
 
-## 八、技术备忘：`.fig` 到底是什么
+## 十、技术备忘：`.fig` 到底是什么
 
 `.fig` 外层是 **ZIP**：`canvas.fig`（文档载荷）、`meta.json`、`thumbnail.png`、`images/<sha1>`。
 
@@ -269,7 +291,7 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 
 ---
 
-## 九、常见问题
+## 十一、常见问题
 
 **Q：双击 exe 后窗口没出来？**
 看 exe 目录下 `.runtime\server.log` 和 `.runtime\launcher.log`；也可以手动把 `http://127.0.0.1:7788/` 粘到浏览器。
@@ -297,8 +319,8 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 
 ---
 
-## 十、许可
+## 十二、许可
 
-- 本项目代码：内部使用（`UNLICENSED`），未授权请勿公开分发
-- 第三方：[kiwi-schema](https://github.com/nicbarker/kiwi-schema)（MIT）见 `vendor/kiwi-schema/`
-- Figma 是 Figma, Inc. 的商标，本项目与 Figma 官方无关
+- 本项目代码：[MIT](LICENSE) © 2026 fig-studio contributors，可自由使用/修改/分发
+- 第三方：[kiwi-schema](https://github.com/nicbarker/kiwi-schema)（MIT）见 `vendor/kiwi-schema/`；[fflate](https://github.com/101arrowz/fflate)、[fzstd](https://github.com/101arrowz/fzstd)（MIT）见 `vendor/web-libs/`
+- Figma 是 Figma, Inc. 的商标，本项目与 Figma 官方无关；只处理你自己导出的本地 `.fig` 文件

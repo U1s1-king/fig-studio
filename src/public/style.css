@@ -364,3 +364,18 @@ pre.raw-view { background: #0d0d11; border: 1px solid var(--line); border-radius
 .inspector .field .check { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; white-space: nowrap; font-size: 11.5px; }
 .inspector .field .check input { accent-color: #8b5cf6; }
 .editor-toolbar select { max-width: 360px; }
+
+/* ---------- 桌面版：无边框窗口自绘标题栏 ---------- */
+.win-controls { display: none; }
+.desktop-shell .project, .desktop-shell .topbar { -webkit-user-select: none; user-select: none; }
+.desktop-shell .win-controls {
+  display: flex; align-items: center; gap: 2px; margin-left: 6px; padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+.win-btn {
+  width: 34px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent;
+  color: #9a9aa6; display: grid; place-items: center; cursor: pointer;
+}
+.win-btn svg { width: 12px; height: 12px; display: block; }
+.win-btn:hover { background: #ffffff12; color: #e8e8ea; }
+.win-btn.close:hover { background: #e81123; color: #fff; }

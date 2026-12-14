@@ -23,6 +23,7 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const BUILD = path.join(ROOT, 'build');
+const WEBVIEW2 = path.join(ROOT, 'vendor', 'webview2');
 const DIST = path.join(ROOT, 'dist');
 const PRODUCT = 'Figma解析工作台';
 const VERSION = '1.0.0';
@@ -129,163 +130,12 @@ buildIcon(iconPath);
 /* ---------- 4. C# 启动器 ---------- */
 log('生成启动器并编译成 GUI exe…');
 const csPath = path.join(BUILD, 'Launcher.cs');
-const cs = `using System;
-using System.Diagnostics;
-using System.IO;
-using System.Reflection;
-using System.Text;
-using System.Threading;
-using System.Windows.Forms;
+const launcherTemplate = fs.readFileSync(path.join(__dirname, 'launcher-template.cs'), 'utf8');
+const cs = launcherTemplate
+  .replace(/@@PRODUCT@@/g, PRODUCT)
+  .replace(/@@VERSION@@/g, VERSION)
+  .replace(/@@RUNNER_HASH@@/g, runnerHash);
 
-[assembly: AssemblyTitle("${PRODUCT}")]
-[assembly: AssemblyProduct("${PRODUCT}")]
-[assembly: AssemblyDescription("本地解析 Figma .fig 的图形工作台")]
-[assembly: AssemblyFileVersion("${VERSION}.0")]
-
-class Launcher
-{
-    const string RunnerVersion = "${runnerHash}";
-    const string LogFile = "server.log";
-    const string DiagFile = "launcher.log";
-    static readonly object LogLock = new object();
-
-    [STAThread]
-    static int Main(string[] args)
-    {
-        string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-        string runtimeDir = Path.Combine(baseDir, ".runtime");
-        string runner = Path.Combine(runtimeDir, "fig-studio.exe");
-        string stamp = Path.Combine(runtimeDir, "runner.version");
-        string logPath = Path.Combine(runtimeDir, LogFile);
-        string diagPath = Path.Combine(runtimeDir, DiagFile);
-        Diag(diagPath, "启动：baseDir=" + baseDir + " args=" + string.Join("|", args));
-
-        try
-        {
-            Directory.CreateDirectory(runtimeDir);
-            string current = File.Exists(stamp) ? File.ReadAllText(stamp).Trim() : "";
-            if (current != RunnerVersion || !File.Exists(runner))
-            {
-                try
-                {
-                    using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("runner.exe"))
-                    {
-                        if (s == null) throw new Exception("内置运行时缺失");
-                        using (FileStream f = new FileStream(runner, FileMode.Create, FileAccess.Write, FileShare.None))
-                        {
-                            s.CopyTo(f);
-                        }
-                    }
-                    File.WriteAllText(stamp, RunnerVersion);
-                    Diag(diagPath, "已解压运行时 " + runner);
-                }
-                catch (IOException)
-                {
-                    /* 旧实例还在跑、文件被占用：继续用已有的运行时 */
-                    if (!File.Exists(runner)) throw;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Diag(diagPath, "解压失败：" + ex.ToString());
-            MessageBox.Show("启动失败：无法解压运行时。\\n\\n" + ex.Message, "${PRODUCT}",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return 1;
-        }
-
-        try { File.WriteAllText(logPath, ""); } catch { }
-        try
-        {
-            ProcessStartInfo psi = new ProcessStartInfo(runner);
-            psi.WorkingDirectory = baseDir;
-            psi.UseShellExecute = false;
-            psi.CreateNoWindow = true;
-            psi.RedirectStandardOutput = true;
-            psi.RedirectStandardError = true;
-            psi.StandardOutputEncoding = Encoding.UTF8;
-            psi.StandardErrorEncoding = Encoding.UTF8;
-            if (args.Length > 0) psi.Arguments = JoinArgs(args);
-
-            Diag(diagPath, "启动子进程：" + runner + " 参数=" + psi.Arguments);
-            Process p = null;
-            /* 多个实例同时启动时，exe 可能正被另一个实例解压/占用，重试几次 */
-            for (int attempt = 0; p == null; attempt++)
-            {
-                Process candidate = new Process();
-                candidate.StartInfo = psi;
-                candidate.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
-                {
-                    if (e.Data != null) AppendLog(logPath, e.Data);
-                };
-                candidate.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
-                {
-                    if (e.Data != null) AppendLog(logPath, e.Data);
-                };
-                try
-                {
-                    candidate.Start();
-                    p = candidate;
-                }
-                catch (Exception ex)
-                {
-                    candidate.Dispose();
-                    if (attempt >= 20) throw;
-                    Diag(diagPath, "启动重试 " + (attempt + 1) + "：" + ex.Message);
-                    Thread.Sleep(300);
-                }
-            }
-            Diag(diagPath, "子进程 pid=" + p.Id);
-            p.BeginOutputReadLine();
-            p.BeginErrorReadLine();
-            p.WaitForExit();
-            Diag(diagPath, "子进程退出 code=" + p.ExitCode);
-            if (p.ExitCode != 0)
-            {
-                MessageBox.Show("程序异常退出（代码 " + p.ExitCode + "）。\\n\\n日志：" + logPath +
-                    "\\n\\n常见原因：文件被占用、端口异常、或 .fig 文件损坏。",
-                    "${PRODUCT}", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-            return p.ExitCode;
-        }
-        catch (Exception ex)
-        {
-            Diag(diagPath, "启动失败：" + ex.ToString());
-            MessageBox.Show("启动失败：" + ex.Message + "\\n\\n日志：" + logPath, "${PRODUCT}",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return 1;
-        }
-    }
-
-    static void Diag(string file, string line)
-    {
-        try
-        {
-            File.AppendAllText(file, DateTime.Now.ToString("HH:mm:ss.fff") + "  " + line + Environment.NewLine, Encoding.UTF8);
-        }
-        catch { }
-    }
-
-    static void AppendLog(string file, string line)
-    {
-        lock (LogLock)
-        {
-            try { File.AppendAllText(file, line + Environment.NewLine, Encoding.UTF8); } catch { }
-        }
-    }
-
-    static string JoinArgs(string[] args)
-    {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < args.Length; i++)
-        {
-            if (i > 0) sb.Append(' ');
-            sb.Append('"').Append(args[i].Replace("\\"", "\\\\\\"")).Append('"');
-        }
-        return sb.ToString();
-    }
-}
-`;
 fs.writeFileSync(csPath, cs, 'utf8');
 
 ensureDir(DIST);
@@ -299,8 +149,15 @@ execFileSync(CSC, [
   '/out:' + outExe,
   '/win32icon:' + iconPath,
   '/resource:' + runnerPath + ',runner.exe',
+  '/resource:' + path.join(WEBVIEW2, 'Microsoft.Web.WebView2.Core.dll') + ',webview2/Microsoft.Web.WebView2.Core.dll',
+  '/resource:' + path.join(WEBVIEW2, 'Microsoft.Web.WebView2.WinForms.dll') + ',webview2/Microsoft.Web.WebView2.WinForms.dll',
+  '/resource:' + path.join(WEBVIEW2, 'WebView2Loader.x64.dll') + ',webview2/WebView2Loader.x64.dll',
+  '/resource:' + path.join(WEBVIEW2, 'WebView2Loader.x86.dll') + ',webview2/WebView2Loader.x86.dll',
   '/reference:System.dll',
+  '/reference:System.Drawing.dll',
   '/reference:System.Windows.Forms.dll',
+  '/reference:' + path.join(WEBVIEW2, 'Microsoft.Web.WebView2.Core.dll'),
+  '/reference:' + path.join(WEBVIEW2, 'Microsoft.Web.WebView2.WinForms.dll'),
   csPath
 ], { cwd: ROOT, stdio: 'inherit' });
 

@@ -40,18 +40,22 @@ const fd = require('./lib/fig-decode.js');
 
 /* ---------- 参数 ---------- */
 function parseArgs(argv) {
-  const out = { port: 7788, outDir: path.join(APP_ROOT, '解析结果'), open: true, fig: null };
+  const out = { port: 7788, outDir: path.join(APP_ROOT, '解析结果'), open: true, fig: null, portFile: '' };
   const start = 2; /* node: [node, script, ...args]；SEA: [exe, exe, ...args] */
   for (let i = start; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--port' || a === '-p') out.port = Number(argv[++i]) || 7788;
     else if (a === '--out' || a === '-o') out.outDir = path.resolve(argv[++i]);
     else if (a === '--no-open') out.open = false;
+    else if (a === '--port-file') out.portFile = path.resolve(argv[++i] || '');
     else if (!a.startsWith('-')) out.fig = path.resolve(a);
   }
   return out;
 }
 const ARGS = parseArgs(process.argv);
+/* 由无边框启动器传入：不自己开浏览器，改为把监听地址写到文件里交给启动器 */
+const SHELL_MODE = !!process.env.FIG_SHELL || !!ARGS.portFile;
+const PORT_FILE = ARGS.portFile || process.env.FIG_PORT_FILE || '';
 
 /* ---------- 任务表 ---------- */
 const jobs = new Map(); /* id → job */
@@ -572,7 +576,10 @@ function listenWithFallback(port, attempt) {
     console.log('');
     console.log('  把 .fig 文件拖进页面即可解析；关掉本窗口即停止服务。');
     console.log('');
-    if (ARGS.open) openBrowser(openUrl);
+    if (PORT_FILE) {
+      try { fs.writeFileSync(PORT_FILE, JSON.stringify({ port: port, url: openUrl })); } catch (e) { console.error('写端口文件失败：' + e.message); }
+    }
+    if (ARGS.open && !SHELL_MODE) openBrowser(openUrl);
   });
 }
 

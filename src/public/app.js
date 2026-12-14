@@ -36,6 +36,7 @@ document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
   bindEvents();
+  initDesktopShell();
   /* 记住空状态节点，换文件时放回去（事件监听还在） */
   window.__emptyNode = $('#emptyState');
   if (LOCAL) {
@@ -1335,4 +1336,49 @@ function editExportHtml() {
   if (!html) return toast('还没法导出：画板可能还在加载，稍等再试', true);
   downloadText((state.data.info.fileName || 'preview') + '-修改后.html', html, 'text/html;charset=utf-8');
   toast('已导出修改后的 HTML');
+}
+
+/* ---------------- 桌面版：无边框窗口（WebView2 宿主） ---------------- */
+function initDesktopShell() {
+  const wv = window.chrome && window.chrome.webview;
+  if (!wv) return;
+  document.documentElement.classList.add('desktop-shell');
+  const bar = document.querySelector('.topbar');
+  if (!bar) return;
+
+  const wc = document.createElement('div');
+  wc.className = 'win-controls';
+  wc.innerHTML =
+    '<button class="win-btn" data-win="min" title="最小化"><svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2" fill="none"/></svg></button>' +
+    '<button class="win-btn" data-win="max" title="最大化 / 还原"><svg viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg></button>' +
+    '<button class="win-btn close" data-win="close" title="关闭"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.2" fill="none"/></svg></button>';
+  bar.appendChild(wc);
+
+  const post = msg => { try { wv.postMessage(msg); } catch (e) { /* ignore */ } };
+
+  /* 顶部栏空白处按住可拖动窗口；双击最大化/还原 */
+  bar.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    if (e.target.closest('button,select,input,a,textarea,.win-controls,.file-chip')) return;
+    post('win-drag');
+  });
+  bar.addEventListener('dblclick', e => {
+    if (e.target.closest('button,select,input,a,textarea,.win-controls,.file-chip')) return;
+    post('win-max');
+  });
+  wc.addEventListener('click', e => {
+    const btn = e.target.closest('[data-win]');
+    if (!btn) return;
+    const act = btn.getAttribute('data-win');
+    if (act === 'max') document.documentElement.classList.toggle('win-maximized');
+    post('win-' + act);
+  });
+  wv.addEventListener('message', e => {
+    const d = String(e.data || '');
+    if (d === 'state:max') document.documentElement.classList.add('win-maximized');
+    else if (d === 'state:normal') document.documentElement.classList.remove('win-maximized');
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'F11') { e.preventDefault(); post('win-max'); }
+  });
 }

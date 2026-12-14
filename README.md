@@ -2,7 +2,7 @@
 
 > 开源仓库：**https://github.com/U1s1-king/fig-studio**
 > 在线体验：**https://fig.zhaokening.ccwu.cc**
-> 下载：https://github.com/U1s1-king/fig-studio/releases
+> 下载：https://github.com/U1s1-king/fig-studio/releases （**只有一个 exe，下载双击即用**）
 
 把 Figma 本地保存的 **`.fig` 文件** 拖进界面，直接得到：
 
@@ -44,11 +44,15 @@
 
 ### 方式 A：单文件 exe
 
-双击 **`dist\Figma解析工作台.exe`** → 直接打开应用窗口，把 `.fig` 拖进去即可。
+从 [Releases](https://github.com/U1s1-king/fig-studio/releases) 下载 `Figma解析工作台-v*.exe`（就是**一个 exe**，不需要 zip、不需要安装包），双击 → 直接打开无边框窗口，把 `.fig` 拖进去即可。
+
+- 首次运行如果系统缺少 WebView2 运行时，程序会**自动联网下载安装**（约 2MB，微软官方引导包），不需要你手动准备环境
+- 没网络/安装失败时自动回退到 Edge 应用窗口，功能不受影响
 
 - **无边框窗口**：新版（v1.2.0+）直接打开一个**没有系统标题栏**的原生窗口，最小化 / 最大化 / 关闭按钮内嵌在页面顶栏里，拖动顶栏空白处即可移动窗口（边缘可拖拽缩放）
   - 窗口用 WebView2 显示界面（Win10/11 自带 Edge 的机器一般都有；万一没有会自动回退到 Edge 应用窗口）
   - **已适配高 DPI**：125% / 150% 缩放下窗口会按屏幕工作区 92% 自适应并居中，不会再出现“被系统放大、内容裁切”
+  - Win11 下窗口 1px 系统描边改为透明（圆角保留），顶部/右侧不会再有细边框
 - 也可以把 `.fig` **拖到 exe 上**，启动即解析
 - 首次启动会在 exe 旁边解压一个 `.runtime\` 目录（内部运行时，约 99 MB），之后秒开；删掉它会自动重建
 - 不需要安装 Node、不需要联网、不需要管理员权限

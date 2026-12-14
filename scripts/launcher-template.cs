@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -34,6 +35,8 @@ class Launcher
     static extern bool SetDllDirectory(string lpPathName);
     [DllImport("user32.dll")]
     static extern bool SetProcessDPIAware();
+    [DllImport("dwmapi.dll", PreserveSig = true)]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
     [STAThread]
     static int Main(string[] args)
@@ -200,7 +203,15 @@ class Launcher
         try
         {
             Diag("开始检测 WebView2…");
-            if (WebView2Available())
+            bool wvReady = WebView2Available();
+            if (!wvReady)
+            {
+                /* 本机没有 WebView2 运行时：联网自动补装，不要求用户手动装环境 */
+                Diag("WebView2 不可用，尝试联网自动安装…");
+                wvReady = TryInstallWebView2();
+                Diag("自动安装结果：" + wvReady);
+            }
+            if (wvReady && WebView2Available())
             {
                 RunShell(openUrl, child, logPath);
                 shellStarted = true;
@@ -418,6 +429,92 @@ class Launcher
         catch { }
     }
 
+    /* ---------- 自动安装 WebView2 运行时（官方 Evergreen 引导包，约 2MB） ---------- */
+    static bool TryInstallWebView2()
+    {
+        string marker = Path.Combine(RuntimeDir, "webview2-install-failed");
+        try
+        {
+            if (File.Exists(marker))
+            {
+                DateTime t = File.GetLastWriteTime(marker);
+                if ((DateTime.Now - t).TotalDays < 7)
+                {
+                    Diag("7 天内安装失败过，跳过自动安装");
+                    return false;
+                }
+            }
+        }
+        catch { }
+
+        SplashForm splash = new SplashForm("首次运行：正在准备界面运行环境…");
+        bool ok = false;
+        try
+        {
+            splash.Show();
+            splash.Refresh();
+            Application.DoEvents();
+
+            string setup = Path.Combine(RuntimeDir, "webview2setup.exe");
+            if (!File.Exists(setup))
+            {
+                splash.SetText("正在下载 WebView2 运行环境（约 2 MB，首次运行需要联网）…");
+                Application.DoEvents();
+                try
+                {
+                    ServicePointManager.SecurityProtocol =
+                        ServicePointManager.SecurityProtocol | SecurityProtocolType.Tls12;
+                }
+                catch { }
+                WebClient wc = new WebClient();
+                wc.Headers.Add("User-Agent", "fig-studio launcher");
+                wc.DownloadFileAsync(new Uri("https://go.microsoft.com/fwlink/p/?LinkId=2124703"), setup);
+                DateTime end = DateTime.UtcNow.AddMinutes(4);
+                while (wc.IsBusy && DateTime.UtcNow < end)
+                {
+                    Application.DoEvents();
+                    Thread.Sleep(50);
+                }
+                if (wc.IsBusy)
+                {
+                    try { wc.CancelAsync(); } catch { }
+                    throw new Exception("下载超时");
+                }
+            }
+
+            splash.SetText("正在安装 WebView2 运行环境（如果系统弹权限提示，请选择允许）…");
+            Application.DoEvents();
+            ProcessStartInfo psi = new ProcessStartInfo(setup, "/silent /install");
+            psi.UseShellExecute = false;
+            Process p = Process.Start(psi);
+            while (!p.HasExited)
+            {
+                Application.DoEvents();
+                Thread.Sleep(50);
+            }
+            ok = WebView2Available();
+            if (ok)
+            {
+                try { File.Delete(marker); } catch { }
+            }
+            else
+            {
+                try { File.WriteAllText(marker, DateTime.Now.ToString("s")); } catch { }
+            }
+        }
+        catch (Exception ex)
+        {
+            Diag("自动安装 WebView2 失败：" + ex.Message);
+            try { File.WriteAllText(marker, DateTime.Now.ToString("s")); } catch { }
+        }
+        finally
+        {
+            try { splash.Close(); splash.Dispose(); } catch { }
+            Application.DoEvents();
+        }
+        return ok;
+    }
+
     /* ---------- 回退：Edge --app / 默认浏览器 ---------- */
     static void OpenInBrowser(string url)
     {
@@ -512,6 +609,9 @@ class Launcher
 /* 无边框、可拖动、可缩放的主窗口 */
 class ShellForm : Form
 {
+    [DllImport("dwmapi.dll", PreserveSig = true)]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
     const int WM_NCHITTEST = 0x0084;
     const int WM_GETMINMAXINFO = 0x0024;
 
@@ -519,6 +619,27 @@ class ShellForm : Form
     {
         FormBorderStyle = FormBorderStyle.None;
         DoubleBuffered = true;
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ApplyDwmChrome(Handle);
+    }
+
+    /* Win11：去掉系统给无边框窗口画的 1px 描边/焦点边框，并启用圆角 */
+    static void ApplyDwmChrome(IntPtr h)
+    {
+        try
+        {
+            int dark = 1;
+            DwmSetWindowAttribute(h, 20, ref dark, sizeof(int)); /* DWMWA_USE_IMMERSIVE_DARK_MODE */
+            int round = 2;
+            DwmSetWindowAttribute(h, 33, ref round, sizeof(int)); /* DWMWA_WINDOW_CORNER_PREFERENCE = ROUND */
+            int none = unchecked((int)0xFFFFFFFE);
+            DwmSetWindowAttribute(h, 34, ref none, sizeof(int)); /* DWMWA_BORDER_COLOR = NONE */
+        }
+        catch { }
     }
 
     protected override CreateParams CreateParams
@@ -596,5 +717,42 @@ class ShellForm : Form
     {
         public int x;
         public int y;
+    }
+}
+
+/* 安装/等待时的小提示窗（无边框、置顶） */
+class SplashForm : Form
+{
+    [DllImport("dwmapi.dll", PreserveSig = true)]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    Label label;
+    public SplashForm(string text)
+    {
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.CenterScreen;
+        Size = new Size(460, 120);
+        BackColor = Color.FromArgb(22, 22, 28);
+        ShowInTaskbar = false;
+        TopMost = true;
+        label = new Label();
+        label.ForeColor = Color.FromArgb(230, 230, 235);
+        label.BackColor = Color.Transparent;
+        label.Font = new Font("Microsoft YaHei UI", 9.5f);
+        label.TextAlign = ContentAlignment.MiddleCenter;
+        label.Dock = DockStyle.Fill;
+        label.Text = text;
+        Controls.Add(label);
+        try
+        {
+            int round = 2;
+            DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int));
+        }
+        catch { }
+    }
+    public void SetText(string text)
+    {
+        label.Text = text;
+        Refresh();
     }
 }

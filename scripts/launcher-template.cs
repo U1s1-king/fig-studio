@@ -32,10 +32,14 @@ class Launcher
     static extern IntPtr SendMessage(IntPtr hWnd, int Msg, IntPtr wParam, IntPtr lParam);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool SetDllDirectory(string lpPathName);
+    [DllImport("user32.dll")]
+    static extern bool SetProcessDPIAware();
 
     [STAThread]
     static int Main(string[] args)
     {
+        /* 先声明 DPI 感知：否则在 125%/150% 缩放下窗口会被系统虚拟化放大/裁切 */
+        try { SetProcessDPIAware(); } catch { }
         BaseDir = AppDomain.CurrentDomain.BaseDirectory;
         RuntimeDir = Path.Combine(BaseDir, ".runtime");
         DiagPath = Path.Combine(RuntimeDir, DiagFile);
@@ -290,9 +294,15 @@ class Launcher
     {
         ShellForm form = new ShellForm();
         form.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        form.Size = new Size(1480, 940);
-        form.MinimumSize = new Size(1024, 680);
-        form.StartPosition = FormStartPosition.CenterScreen;
+        Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+        int winW = (int)(wa.Width * 0.92);
+        int winH = (int)(wa.Height * 0.92);
+        if (winW < 1024) winW = Math.Min(wa.Width, 1024);
+        if (winH < 680) winH = Math.Min(wa.Height, 680);
+        form.Size = new Size(winW, winH);
+        form.MinimumSize = new Size(Math.Min(1024, wa.Width), Math.Min(680, wa.Height));
+        form.StartPosition = FormStartPosition.Manual;
+        form.Location = new Point(wa.Left + (wa.Width - winW) / 2, wa.Top + (wa.Height - winH) / 2);
         form.BackColor = Color.FromArgb(15, 15, 18);
         form.Text = "@@PRODUCT@@";
 
@@ -301,7 +311,11 @@ class Launcher
         web.DefaultBackgroundColor = Color.FromArgb(15, 15, 18);
         form.Controls.Add(web);
 
-        form.Shown += delegate { StartWebView(form, web, url); };
+        form.Shown += delegate
+        {
+            try { form.Activate(); } catch { }
+            StartWebView(form, web, url);
+        };
         form.FormClosed += delegate
         {
             if (child != null && !child.HasExited)

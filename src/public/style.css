@@ -1,3 +1,11 @@
+/* 深色滚动条：避免系统浅色滚动条在深色界面里像一条白边 */
+html { color-scheme: dark; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: #101014; }
+::-webkit-scrollbar-thumb { background: #3a3a44; border-radius: 6px; border: 2px solid #101014; }
+::-webkit-scrollbar-thumb:hover { background: #4a4a56; }
+::-webkit-scrollbar-corner { background: #101014; }
+
 :root {
   --bg: #0b0b0e;
   --bg-2: #111116;

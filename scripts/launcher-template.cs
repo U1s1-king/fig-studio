@@ -614,6 +614,13 @@ class ShellForm : Form
 
     const int WM_NCHITTEST = 0x0084;
     const int WM_GETMINMAXINFO = 0x0024;
+    const int WM_NCPAINT = 0x0085;
+    const int WM_NCACTIVATE = 0x0086;
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetWindowDC(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
 
     public ShellForm()
     {
@@ -656,6 +663,38 @@ class ShellForm : Form
 
     protected override void WndProc(ref Message m)
     {
+        /* 无边框窗口的边缘由系统画成浅色细线（Win10/Win11 主题），这里统一涂成深色，
+           全屏（最大化）时也不会再出现顶部/右侧的白边 */
+        if (m.Msg == WM_NCPAINT)
+        {
+            base.WndProc(ref m);
+            try
+            {
+                IntPtr hdc = GetWindowDC(m.HWnd);
+                if (hdc != IntPtr.Zero)
+                {
+                    int t = 10;
+                    using (Graphics g = Graphics.FromHdc(hdc))
+                    using (Brush b = new SolidBrush(BackColor))
+                    {
+                        g.FillRectangle(b, 0, 0, Width, t);
+                        g.FillRectangle(b, 0, Height - t, Width, t);
+                        g.FillRectangle(b, 0, 0, t, Height);
+                        g.FillRectangle(b, Width - t, 0, t, Height);
+                    }
+                    ReleaseDC(m.HWnd, hdc);
+                }
+            }
+            catch { }
+            m.Result = IntPtr.Zero;
+            return;
+        }
+        if (m.Msg == WM_NCACTIVATE)
+        {
+            base.WndProc(ref m);
+            m.Result = (IntPtr)1;
+            return;
+        }
         if (m.Msg == WM_NCHITTEST)
         {
             base.WndProc(ref m);

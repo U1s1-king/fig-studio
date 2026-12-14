@@ -490,6 +490,10 @@ function createRenderer(doc, opts) {
 
 /* ---------- 页面装配 ---------- */
 const PAGE_CSS = `
+  html{color-scheme:dark}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-track{background:#101014}
+  ::-webkit-scrollbar-thumb{background:#3a3a44;border-radius:6px;border:2px solid #101014}
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
   body{background:#0f0f12;font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}

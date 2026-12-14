@@ -1,5 +1,9 @@
 # Figma .fig 解析工作台（fig-studio）
 
+> 开源仓库：**https://github.com/U1s1-king/fig-studio**
+> 在线体验：**https://fig.zhaokening.ccwu.cc**
+> 下载：https://github.com/U1s1-king/fig-studio/releases
+
 把 Figma 本地保存的 **`.fig` 文件** 拖进界面，直接得到：
 
 - **设计标准**：命名色板、高频色、文字颜色、字体规格（字族/字重/字号/行高/字距）、圆角、阴影、描边、变量

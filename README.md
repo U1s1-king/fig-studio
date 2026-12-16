@@ -15,14 +15,87 @@
 - **高保真预览（桌面版）**：内置 [OpenPencil](https://openpencil.dev) 的 `.fig` 渲染引擎（Skia / CanvasKit），画板可一键切换「高保真」，按需渲染并可下载 PNG / SVG
 - **一键导出**：`提炼.md`、结构化 JSON、节点树、图片、可双击打开的离线 `预览.html`
 
-全程离线：文件只在本机解析，不上传、不需要 Figma 账号、不联网。
+桌面版全程离线：文件只在本机解析，不上传、不需要 Figma 账号、不联网。在线版只需第一次加载网页，`.fig` 也只在浏览器内存里解析、不上传。
+
+---
+
+## 项目简介
+
+**fig-studio（Figma 解析工作台）** 是一个本地优先的 `.fig` 设计文件工具链，两种形态共用同一套解码 / 分析 / 渲染代码：
+
+| 形态 | 说明 |
+| --- | --- |
+| **桌面单文件 exe** | Windows 10/11 x64；无边框 WebView2 窗口；内置 Node 运行时与 OpenPencil 渲染引擎；**不需要安装 Node 或 Figma** |
+| **纯浏览器在线版** | 静态网页部署在 Cloudflare Pages；`.fig` 只在浏览器内存里解析，**不会上传**；在浏览器里直接生成导出 zip |
+
+它解决这些事：
+
+- 不打开 Figma，快速看 `.fig` 里有什么（页面 / 画板 / 组件 / 图层 / 图片）
+- 一键提炼设计标准（色板、字体规格、圆角、阴影、描边、变量），可导出 CSS 变量 / JSON / Markdown
+- 给前端、设计验收、AI 编码工具提供结构化数据（`提炼.md`、`outline.txt`、`screens-text.md`、JSON…）
+- 在「近似渲染 / 高保真渲染」之间切换看稿；内置编辑器可以快速改文案 / 样式并导出
+- 桌面版完全离线可用，不需要 Figma 账号
+
+当前版本：**v1.3.0**（见 [Releases](https://github.com/U1s1-king/fig-studio/releases)）。
+
+## 技术栈
+
+| 层 | 技术选型 | 代码位置 |
+| --- | --- | --- |
+| `.fig` 文件格式 | 自研解码：ZIP + fig-kiwi（DEFLATE compressed Kiwi schema + ZSTD data） | `src/lib/fig-decode.js` |
+| Kiwi 运行时 | [kiwi-schema](https://github.com/nicbarker/kiwi-schema)（MIT，已内置 vendor） | `vendor/kiwi-schema/` |
+| 设计标准提炼 | 自研分析器（颜色 / 字体 / 圆角 / 阴影 / 描边 / 变量 / 组件 / 页面 / 资源） | `src/lib/analyze.js` |
+| 近似渲染 | 自研「节点树 → HTML/CSS」渲染：变换矩阵、渐变、图片填充、矢量 `fillGeometry → SVG path` | `src/lib/render.js`、`src/lib/svg-path.js` |
+| 高保真渲染（桌面版） | [OpenPencil](https://openpencil.dev) 0.18.0 渲染引擎（Skia / CanvasKit WASM、Taffy、HarfBuzz），MIT | `vendor/openpencil/`（来源与许可见 `NOTICE.md`、`licenses/`） |
+| 前端 | 原生 JavaScript + HTML + CSS，零框架、零构建 | `src/public/` |
+| 浏览器端解码 | 自研 Node 兼容层（Buffer / fs / path / zlib shim）+ fflate（deflate）+ fzstd（zstd） | `src/web/`、`vendor/web-libs/` |
+| 桌面本地服务 | Node.js 22+（用内置 `zlib.zstdDecompressSync`） | `src/server.js` |
+| 桌面外壳 | C#（.NET Framework 4.x，系统 `csc.exe` 编译）+ WebView2 SDK；Win32 / DWM 实现无边框、边缘缩放、高 DPI 适配 | `scripts/launcher-template.cs` |
+| 桌面打包 | 自研单文件 exe：`app.cjs` 打包 → `runtime.zip`（node.exe + app.cjs + OpenPencil 引擎 + 字体/WASM）→ csc 资源嵌入；纯 JS 生成 ICO | `scripts/bundle.js`、`scripts/build.js` |
+| 在线部署 | Cloudflare Pages 直接上传（用 BLAKE3 对静态资产寻址） | `scripts/deploy-pages.js` |
+| 测试 | 自研冒烟测试（模块加载 → 解码 → 提炼 → 渲染 → SVG 路径） | `test/smoke.js` |
+
+**项目特点**：
+
+- 除 `vendor/` 里的 MIT 组件外**没有 npm 运行时依赖**；不跑 `npm install` 也能构建
+- 桌面 exe **不需要安装 Node**、不需要管理员权限；首次运行自动解压内部运行时
+- 在线版与桌面版共享同一份解码/分析/渲染源码，行为一致
+- 高保真渲染来自 OpenPencil（MIT），桌面版内置、按需渲染、可下载 PNG / SVG
+
+## 架构与数据流
+
+```
+┌─────────── 界面（桌面：WebView2 无边框窗口 / 在线：浏览器）───────────┐
+│ src/public/app.js（原生 JS 单页）                                      │
+│ 概览 · 页面预览 · 编辑器 · 设计标准 · 组件 · 图层结构 · 图片资源 · 原始数据 │
+└─────────┬──────────────────────────────────────────┬───────────────────┘
+          │ 桌面版：HTTP 127.0.0.1:7788              │ 在线版：同页 window.FigStudioLocal
+          ▼                                          ▼
+  src/server.js（Node 本地服务）             web-bundle.js（浏览器内）
+  ├─ fig-decode.js  解码 .fig               ├─ fig-decode.js（同一份代码）
+  ├─ analyze.js     提炼设计标准             ├─ analyze.js
+  ├─ render.js      近似渲染                 ├─ render.js
+  ├─ OpenPencil 子进程：高保真 PNG / SVG     └─ 导出 zip（fflate，纯浏览器）
+  └─ 导出：文件 / 预览.html / JSON
+```
+
+数据流：
+
+1. 拖入 `.fig` → 解 ZIP → `canvas.fig`（fig-kiwi）→ Kiwi 解码 → 节点树 + 图片 + 缩略图
+2. 建索引（父级 / 画板归属、`transform` 逐层累乘绝对坐标、组件实例展开）
+3. 分析器提取设计标准 / 组件清单 / 页面 / 图片引用关系
+4. 界面展示 + 导出 `提炼.md`、JSON、`预览.html`、图片等
+5. 高保真预览：服务端调用 `node.exe op-cli.mjs export <source.fig> --node <id> -f png|svg -o <cache>`，结果缓存到 `.runtime/op-cache/`
+6. 编辑器：在近似渲染的 iframe DOM 上点选 / 修改，可导出修改后的 HTML 与 `编辑覆盖.json`
+
+---
 
 ## 🌐 在线体验版（纯浏览器解析）
 
 > 地址：**https://fig.zhaokening.ccwu.cc** （自定义域名）
 > 备用：https://fig-studio.pages.dev （Cloudflare Pages 默认域名）
 
-在线版和桌面版功能一样，只是把**解码 / 提炼 / 渲染全部搬进了浏览器**：
+在线版和桌面版功能基本一致（高保真渲染是桌面版专属功能），只是把**解码 / 提炼 / 渲染全部搬进了浏览器**：
 
 - **文件不会上传**：`.fig` 只在你本机的浏览器内存里解析，服务器只托管静态网页
 - 支持大文件：125 MB 的示例稿解析约 0.4 秒（浏览器里，不含图片解码）
@@ -58,7 +131,7 @@
   - 无边框窗口的 1px 系统描边改为深色/透明（保留圆角），全屏时顶部/右侧也不再有白边
   - 滚动条改为深色样式，避免深色界面里出现一条白色滚动条
 - 也可以把 `.fig` **拖到 exe 上**，启动即解析
-- 首次启动会在 exe 旁边解压一个 `.runtime\` 目录（内部运行时，约 99 MB），之后秒开；删掉它会自动重建
+- 首次启动会在 exe 旁边解压一个 `.runtime\` 目录（内部运行时约 130 MB：node.exe + 应用 + OpenPencil 引擎 + 字体/WASM），之后直接启动（首次解压需要几秒）；删掉它会自动重建
 - 不需要安装 Node、不需要联网、不需要管理员权限
 - 解析结果默认输出到：`<exe 所在目录>\解析结果\<文件名>_解析\`
   - 外层目录的 `启动Figma解析工作台.lnk` 会带上 `--out`，把结果统一放到外层的 `解析结果\`
@@ -263,7 +336,9 @@ fig-studio/
 ├─ scripts/
 │  ├─ bundle.js                  打成一个 app.cjs（exe 用）
 │  ├─ bundle-web.js              打成 web-bundle.js（浏览器用）
-│  ├─ build.js                   一键生成单文件 exe
+│  ├─ build.js                   一键生成单文件 exe（打包 runtime.zip + WebView2 + csc）
+│  ├─ launcher-template.cs        无边框 WebView2 启动器（C#）
+│  ├─ package.js                 生成可分发的 zip 包
 │  ├─ build-web.js               生成 web-dist/
 │  ├─ serve-web.js               本地预览 web-dist
 │  ├─ deploy-pages.js            直接部署到 Cloudflare Pages
@@ -326,7 +401,7 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 
 - [OpenFig-org/openfig-core](https://github.com/OpenFig-org/openfig-core) —— `.fig` 格式文档最全，`fillGeometry` / `vectorNetworkBlob` 的二进制布局参考
 - [OpenFig-org/openfig-cli](https://github.com/OpenFig-org/openfig-cli) —— 离线 inspect / 导出 PNG·PDF 的同类工具
-- [open-pencil/open-pencil](https://github.com/open-pencil/open-pencil) —— 开源 Figma 兼容编辑器
+- [open-pencil/open-pencil](https://github.com/open-pencil/open-pencil) —— 开源 Figma 兼容编辑器；**桌面版内置了它的渲染引擎**（`vendor/openpencil/`，MIT）
 - [FigFig](https://lobehub.com/zh/mcp/qingyumin-figfig) —— 中文的本地 `.fig` 只读查看器
 - [bernaferrari/FigmaToCode](https://github.com/bernaferrari/FigmaToCode) —— Figma → HTML/Tailwind/Flutter 代码
 
@@ -337,11 +412,11 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 **Q：双击 exe 后窗口没出来？**
 看 exe 目录下 `.runtime\server.log` 和 `.runtime\launcher.log`；也可以手动把 `http://127.0.0.1:7788/` 粘到浏览器。
 
-**Q：99 MB 的 exe 为什么这么大？**
-里面是一整个 Node 运行时（99 MB 解压后）+ 应用代码。不想带运行时可以用源码方式跑。
+**Q：exe 多大？为什么还要解压 `.runtime`？**
+v1.3.0 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：Node 运行时、应用 `app.cjs`、OpenPencil 渲染引擎 + WASM + 字体。首次启动解压到 `.runtime\`（约 130 MB）。不想带运行时可以用源码方式跑 `node src/server.js`。
 
 **Q：`.runtime` 能删吗？**
-能。删掉后下次启动会重新解压（约 1 秒）。
+能。删掉后下次启动会重新解压（几秒）。
 
 **Q：导出目录在哪？**
 默认在 exe 所在目录的 `解析结果\`；界面左下角会显示完整路径，点它可打开。

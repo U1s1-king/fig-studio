@@ -343,3 +343,4 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 - 本项目代码：[MIT](LICENSE) © 2026 fig-studio contributors，可自由使用/修改/分发
 - 第三方：[kiwi-schema](https://github.com/nicbarker/kiwi-schema)（MIT）见 `vendor/kiwi-schema/`；[fflate](https://github.com/101arrowz/fflate)、[fzstd](https://github.com/101arrowz/fzstd)（MIT）见 `vendor/web-libs/`
 - Figma 是 Figma, Inc. 的商标，本项目与 Figma 官方无关；只处理你自己导出的本地 `.fig` 文件
+仓库作者@U1s1-king

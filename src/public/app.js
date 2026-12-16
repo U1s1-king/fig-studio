@@ -17,6 +17,7 @@ const state = {
   parentMap: null,
   nodeMap: null,
   frameIndex: null,
+  opAvailable: false,
   outputDir: ''
 };
 
@@ -151,6 +152,12 @@ function bindEvents() {
   /* 弹窗 */
   $('#modalClose').addEventListener('click', closeModal);
   $('#modalZoomIn').addEventListener('click', () => setModalZoom(state.modal.zoom * 1.25));
+  $('#modalHq').addEventListener('click', () => {
+    const m = state.modal;
+    if (m.type !== 'frame') return;
+    m.hq = !m.hq;
+    if (m.hq) renderModalHq(); else renderModalFrame();
+  });
   $('#modalZoomOut').addEventListener('click', () => setModalZoom(state.modal.zoom / 1.25));
   $('#modalOpenNew').addEventListener('click', () => {
     if (state.modal.src) window.open(state.modal.src, '_blank');
@@ -257,6 +264,12 @@ function onParsed(data) {
   $('#outDirText').textContent = data.outputDir || state.outputDir;
   updateNavCounts();
   setTab('overview');
+  if (!LOCAL) {
+    fetch(jobBase() + '/op/status').then(r => r.json()).then(st => {
+      state.opAvailable = !!(st && st.available);
+      if (state.tab === 'editor' || state.tab === 'preview') render();
+    }).catch(() => { });
+  }
   toast('解析完成 · ' + data.elapsedMs + ' ms');
 }
 
@@ -807,6 +820,11 @@ async function onContentClick(e) {
     if (a === 'edit-redo') return editRedo();
     if (a === 'edit-reset') return editResetAll();
     if (a === 'edit-export-overrides') return editExportOverrides();
+    if (a === 'edit-op-preview') {
+      const fi = state.frameIndex.get(state.edit.frameId);
+      if (fi) openFrameModal(fi.frame, fi.page, null, true);
+      return;
+    }
     if (a === 'edit-export-html') return editExportHtml();
     if (a === 'edit-select-parent') {
       const cur = state.edit.selected;
@@ -950,14 +968,14 @@ function expandAll(node) {
 }
 
 /* ---------------- 弹窗 ---------------- */
-function openFrameModal(frame, pageName, highlightId) {
+function openFrameModal(frame, pageName, highlightId, hqStart) {
   const innerW = Math.max(320, window.innerWidth * 0.92 - 60);
   const innerH = Math.max(240, window.innerHeight * 0.92 - 120);
   const fit = Math.min(1, innerW / Math.max(1, frame.w), innerH / Math.max(1, frame.h));
   state.modal = {
     type: 'frame', id: frame.id, frame, fit, zoom: fit, hl: highlightId || null,
     title: pageName + ' / ' + normFrameName(frame.name) + '  ' + frame.w + '×' + frame.h,
-    src: ''
+    src: '', hq: !!hqStart
   };
   $('#modalTitle').innerHTML = esc(pageName) + ' / ' + esc(normFrameName(frame.name)) + ' <span>' + frame.w + '×' + frame.h + '</span>';
   if (frame.kind === 'image') {
@@ -966,15 +984,19 @@ function openFrameModal(frame, pageName, highlightId) {
     $('#modalBody').innerHTML = '<img src="' + state.modal.src + '">';
     state.modal.zoom = 1; state.modal.fit = 1;
   } else {
-    renderModalFrame();
+    if (state.modal.hq && !LOCAL && state.opAvailable) renderModalHq();
+    else renderModalFrame();
   }
+  updateModalHqButton();
   $('#modalZoomLabel').textContent = Math.round(state.modal.zoom * 100) + '%';
   $('#modal').classList.remove('hidden');
 }
 function renderModalFrame() {
   const m = state.modal;
+  m.hq = false;
   const f = m.frame;
   const zoom = m.zoom;
+  updateModalHqButton();
   m.src = previewSrc(f.id, zoom, m.hl);
   if (LOCAL) {
     $('#modalBody').innerHTML = '<iframe id="modalFrame" scrolling="no" style="width:' + Math.round(f.w * zoom) + 'px;height:' + Math.round(f.h * zoom) + 'px"></iframe>';
@@ -998,6 +1020,7 @@ function openSymbolModal(symbolId) {
 }
 function renderModalSymbol() {
   const m = state.modal;
+  updateModalHqButton();
   const w = m.comp && m.comp.size ? m.comp.size.w : 200, h = m.comp && m.comp.size ? m.comp.size.h : 200;
   m.src = symbolSrc(m.id, m.zoom);
   if (LOCAL) {
@@ -1021,13 +1044,13 @@ function setModalZoom(z) {
   const m = state.modal;
   if (!m.type || m.type === 'asset' || m.type === 'image') return;
   m.zoom = Math.max(0.02, Math.min(6, z));
-  if (m.type === 'frame') renderModalFrame();
+  if (m.type === 'frame') { if (m.hq) renderModalHq(); else renderModalFrame(); }
   else if (m.type === 'symbol') renderModalSymbol();
 }
 function closeModal() {
   $('#modal').classList.add('hidden');
   $('#modalBody').innerHTML = '';
-  state.modal = { type: null, id: null, zoom: 1, fit: 1, src: '', title: '' };
+  state.modal = { type: null, id: null, zoom: 1, fit: 1, src: '', title: '', hq: false };
 }
 
 /* ---------------- 工具 ---------------- */
@@ -1101,6 +1124,7 @@ function renderEditor() {
     '<button class="btn tiny ghost" data-act="edit-redo"' + (state.edit.redo.length ? '' : ' disabled') + '>重做</button>' +
     '<button class="btn tiny ghost" data-act="edit-reset"' + (count ? '' : ' disabled') + '>清空修改</button>' +
     '<button class="btn tiny" data-act="edit-export-overrides"' + (count ? '' : ' disabled') + '>导出修改 JSON</button>' +
+    ((state.opAvailable && !LOCAL) ? '<button class="btn tiny" data-act="edit-op-preview">高保真预览</button>' : '') +
     '<button class="btn tiny ghost" data-act="edit-export-html">导出修改后 HTML</button>' +
     '</div>';
   html += '<div class="editor-layout"><div class="editor-canvas" id="editorCanvas">' +
@@ -1381,4 +1405,35 @@ function initDesktopShell() {
   document.addEventListener('keydown', e => {
     if (e.key === 'F11') { e.preventDefault(); post('win-max'); }
   });
+}
+
+/* ---------------- OpenPencil 高保真渲染（桌面版） ---------------- */
+function updateModalHqButton() {
+  const btn = document.getElementById('modalHq');
+  if (!btn) return;
+  const show = state.modal && state.modal.type === 'frame' && !LOCAL && state.opAvailable;
+  btn.classList.toggle('hidden', !show);
+  btn.textContent = state.modal && state.modal.hq ? '近似渲染' : '高保真';
+}
+function renderModalHq() {
+  const m = state.modal;
+  const f = m.frame;
+  const base = jobBase() + '/op/render?node=' + encodeURIComponent(f.id) + '&scale=' + encodeURIComponent(m.zoom);
+  const png = base + '&format=png';
+  const svg = base + '&format=svg';
+  $('#modalBody').innerHTML =
+    '<div class="hq-wrap">' +
+    '<div class="hq-bar"><span>OpenPencil 引擎 · 高保真渲染</span>' +
+    '<a href="' + png + '&download=1" download="frame.png">下载 PNG</a>' +
+    '<a href="' + svg + '&download=1" download="frame.svg">下载 SVG</a></div>' +
+    '<div class="hq-loading" id="hqLoading">正在用 OpenPencil 渲染（首次会慢几秒）…</div>' +
+    '<img class="hq-img" id="hqImg" src="' + png + '"></div>';
+  const img = document.getElementById('hqImg');
+  const ld = document.getElementById('hqLoading');
+  if (img) {
+    img.onload = () => { if (ld) ld.remove(); };
+    img.onerror = () => { if (ld) ld.textContent = '高保真渲染失败（该画板可能包含尚不支持的节点，可点右上角切回近似渲染）'; };
+  }
+  $('#modalZoomLabel').textContent = Math.round(m.zoom * 100) + '%';
+  updateModalHqButton();
 }

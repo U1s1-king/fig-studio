@@ -1,6 +1,6 @@
 {
   "name": "fig-studio",
-  "version": "1.2.3",
+  "version": "1.3.0",
   "private": true,
   "description": "Figma .fig 解析工作台：设计标准 / 组件 / 页面预览 / 内置编辑器，可导出、可打包成单文件 exe，也可纯浏览器运行",
   "main": "src/server.js",

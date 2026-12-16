@@ -12,6 +12,7 @@
 - **图层结构**：完整节点树，可在预览里高亮定位
 - **图片资源**：全部内嵌图片的尺寸、体积、引用关系
 - **内置编辑器**：解析后直接在界面里改文字/颜色/字号/圆角/透明度/位置，实时预览，可导出修改后的 HTML 和修改记录
+- **高保真预览（桌面版）**：内置 [OpenPencil](https://openpencil.dev) 的 `.fig` 渲染引擎（Skia / CanvasKit），画板可一键切换「高保真」，按需渲染并可下载 PNG / SVG
 - **一键导出**：`提炼.md`、结构化 JSON、节点树、图片、可双击打开的离线 `预览.html`
 
 全程离线：文件只在本机解析，不上传、不需要 Figma 账号、不联网。
@@ -37,6 +38,8 @@
 ![内置编辑器](docs/screenshots/10-editor.png)
 
 ![无边框窗口](docs/screenshots/11-shell.png)
+
+![OpenPencil 高保真预览](docs/screenshots/12-hq-preview.png)
 
 ---
 
@@ -83,7 +86,25 @@ node src/server.js "D:\某文件.fig"   # 启动时直接解析
 
 ---
 
-## 二、内置编辑器（改稿预览）
+## 二、高保真预览（OpenPencil 引擎，桌面版）
+
+桌面版 exe 内置了开源项目 [OpenPencil](https://github.com/open-pencil/open-pencil) 的 `.fig` 渲染引擎
+（MIT 许可， bundles 见 `vendor/openpencil/`，版本 0.18.0）：
+
+- 在「页面预览」里点开任意画板 → 弹窗右上角 **「高保真」**，就会用 OpenPencil 的 Skia/CanvasKit 渲染真实效果
+  （渐变、阴影、字体、图标、组件实例都比我们自己的 HTML 近似渲染更接近 Figma）
+- 再次点击切回我们的「近似渲染」（零等待、可定位图层）
+- 高保真模式下可直接 **下载 PNG / SVG**
+- 编辑器页的 **「高保真预览」** 按钮也会直接打开当前画板的高保真渲染
+- 渲染按画板逐个按需进行（首次一个画板约 2~6 秒，之后命中缓存）；缓存放在 `.runtime/op-cache/`
+- 该能力依赖桌面版内置的 Node 运行时，**在线版/开发模式不可用**（按钮会自动隐藏）
+
+> 说明：高保真预览是「只读渲染」。我们自己的编辑器仍然是在近似 HTML 上做 DOM 级修改（改文案/颜色/圆角等），
+> 两套引擎各自负责擅长的事。OpenPencil 是独立开源项目，版权归 Danila Poyarkov 和 OpenPencil 贡献者所有，MIT 许可见 `vendor/openpencil/LICENSE-OpenPencil.txt`。
+
+---
+
+## 三、内置编辑器（改稿预览）
 
 > 桌面版从 v1.2.0 起是**无边框窗口**：没有系统标题栏，窗口按钮内嵌在 UI 顶栏右侧；
 > 无边框模式下同样可以渲染预览、点击编辑、拖动窗口、缩放大小。
@@ -107,7 +128,7 @@ node src/server.js "D:\某文件.fig"   # 启动时直接解析
 
 ---
 
-## 三、打包单文件 exe
+## 四、打包单文件 exe
 
 双击 **`生成exe.cmd`**，或者：
 
@@ -121,15 +142,16 @@ npm run build
 打包原理（不需要联网、不需要 npm install）：
 
 1. `scripts/bundle.js` 把 `src/**` + `vendor/kiwi-schema` + `src/public/**` 打成一个自包含的 `build/app.cjs`
-2. 用 Node 自带的 **SEA**（Single Executable Application）生成 `build/fig-studio.exe`
+2. 把 `app.cjs`、本机 `node.exe`、`vendor/openpencil/`（OpenPencil 引擎 + WASM + 字体）压成 `build/runtime.zip`
 3. 用纯 JS 画图标，生成 C# 启动器源码
-4. 用 Windows 自带的 `csc.exe`（.NET Framework 4.x）把运行时作为资源嵌入，编译成 **GUI 程序**（无控制台窗口）
+4. 用 Windows 自带的 `csc.exe`（.NET Framework 4.x）把 `runtime.zip`、WebView2 SDK 作为资源嵌入，编译成 **GUI 程序**（无控制台窗口）
+   —— 启动器首次运行时把 `runtime.zip` 解压到 `.runtime/`，再用内置 `node.exe` 启动 `app.cjs`
 
 首次启动解压运行时、后台启动本地服务、调起浏览器/Edge 应用窗口，全部由启动器完成。
 
 ---
 
-## 四、构建 / 部署在线版（Cloudflare Pages）
+## 五、构建 / 部署在线版（Cloudflare Pages）
 
 ```powershell
 npm run web:build        # 生成 web-dist/（index.html + app.js + web-bundle.js + style.css）
@@ -155,7 +177,7 @@ npm run web:deploy
 
 ---
 
-## 五、界面里有什么
+## 六、界面里有什么
 
 | 页面 | 内容 |
 | --- | --- |
@@ -187,7 +209,7 @@ npm run web:deploy
 
 ---
 
-## 六、命令行（不打开界面）
+## 七、命令行（不打开界面）
 
 ```powershell
 # 解码：节点树 / 文案 / 图片 / JSON（产物和以前一样）
@@ -201,7 +223,7 @@ node src/cli/analyze.js "D:\输出目录"
 
 ---
 
-## 七、预览是怎么实现的（为什么叫“近似渲染”）
+## 八、预览是怎么实现的（为什么叫“近似渲染”）
 
 `.fig` 是 Figma 的私有格式，本地没有官方渲染器。这里不依赖 Figma，把节点树直接翻译成 HTML/CSS：
 
@@ -220,7 +242,7 @@ node src/cli/analyze.js "D:\输出目录"
 
 ---
 
-## 八、目录结构
+## 九、目录结构
 
 ```
 fig-studio/
@@ -259,7 +281,7 @@ fig-studio/
 
 ---
 
-## 九、开发 / 测试
+## 十、开发 / 测试
 
 ```powershell
 npm test                 # 冒烟测试：解码 → 提炼 → 渲染 → Markdown
@@ -277,7 +299,7 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 
 ---
 
-## 十、技术备忘：`.fig` 到底是什么
+## 十一、技术备忘：`.fig` 到底是什么
 
 `.fig` 外层是 **ZIP**：`canvas.fig`（文档载荷）、`meta.json`、`thumbnail.png`、`images/<sha1>`。
 
@@ -310,7 +332,7 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 
 ---
 
-## 十一、常见问题
+## 十二、常见问题
 
 **Q：双击 exe 后窗口没出来？**
 看 exe 目录下 `.runtime\server.log` 和 `.runtime\launcher.log`；也可以手动把 `http://127.0.0.1:7788/` 粘到浏览器。
@@ -338,9 +360,11 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 
 ---
 
-## 十二、许可
+## 十三、许可
 
 - 本项目代码：[MIT](LICENSE) © 2026 fig-studio contributors，可自由使用/修改/分发
 - 第三方：[kiwi-schema](https://github.com/nicbarker/kiwi-schema)（MIT）见 `vendor/kiwi-schema/`；[fflate](https://github.com/101arrowz/fflate)、[fzstd](https://github.com/101arrowz/fzstd)（MIT）见 `vendor/web-libs/`
+- 高保真渲染：[OpenPencil](https://github.com/open-pencil/open-pencil) 0.18.0（MIT，© Danila Poyarkov and OpenPencil contributors）见 `vendor/openpencil/`（含打包来源与第三方许可清单 `NOTICE.md`、`licenses/`）
+- 桌面运行时内含 Node.js（MIT）与 Microsoft WebView2 SDK（见 `vendor/webview2/`）
 - Figma 是 Figma, Inc. 的商标，本项目与 Figma 官方无关；只处理你自己导出的本地 `.fig` 文件
 仓库作者@U1s1-king

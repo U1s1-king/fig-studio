@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -46,8 +47,9 @@ class Launcher
         BaseDir = AppDomain.CurrentDomain.BaseDirectory;
         RuntimeDir = Path.Combine(BaseDir, ".runtime");
         DiagPath = Path.Combine(RuntimeDir, DiagFile);
-        string runner = Path.Combine(RuntimeDir, "fig-studio.exe");
-        string stamp = Path.Combine(RuntimeDir, "runner.version");
+        string nodeExe = Path.Combine(RuntimeDir, "node.exe");
+        string appCjs = Path.Combine(RuntimeDir, "app.cjs");
+        string stamp = Path.Combine(RuntimeDir, "runtime.version");
         string logPath = Path.Combine(RuntimeDir, LogFile);
         string webviewDir = Path.Combine(RuntimeDir, "webview2");
         Diag("启动：baseDir=" + BaseDir + " args=" + string.Join("|", args));
@@ -101,24 +103,22 @@ class Launcher
             try { SetDllDirectory(webviewDir); } catch { }
 
             string current = File.Exists(stamp) ? File.ReadAllText(stamp).Trim() : "";
-            if (current != RunnerVersion || !File.Exists(runner))
+            if (current != RunnerVersion || !File.Exists(nodeExe) || !File.Exists(appCjs))
             {
                 try
                 {
-                    using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("runner.exe"))
-                    {
-                        if (s == null) throw new Exception("内置运行时缺失");
-                        using (FileStream f = new FileStream(runner, FileMode.Create, FileAccess.Write, FileShare.None))
-                        {
-                            s.CopyTo(f);
-                        }
-                    }
+                    ExtractRuntimeZip(RuntimeDir);
                     File.WriteAllText(stamp, RunnerVersion);
-                    Diag("已解压运行时 " + runner);
+                    Diag("已解压运行时到 " + RuntimeDir);
                 }
                 catch (IOException)
                 {
-                    if (!File.Exists(runner)) throw;
+                    /* 旧实例还在跑、文件被占用：继续用已有的运行时 */
+                    if (!File.Exists(nodeExe) || !File.Exists(appCjs)) throw;
+                }
+                catch (Exception)
+                {
+                    if (!File.Exists(nodeExe) || !File.Exists(appCjs)) throw;
                 }
             }
         }
@@ -138,7 +138,7 @@ class Launcher
         Process child = null;
         try
         {
-            ProcessStartInfo psi = new ProcessStartInfo(runner);
+            ProcessStartInfo psi = new ProcessStartInfo(nodeExe);
             psi.WorkingDirectory = BaseDir;
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
@@ -146,13 +146,14 @@ class Launcher
             psi.RedirectStandardError = true;
             psi.StandardOutputEncoding = Encoding.UTF8;
             psi.StandardErrorEncoding = Encoding.UTF8;
-            string[] childArgs = new string[args.Length + 2];
-            for (int ai = 0; ai < args.Length; ai++) childArgs[ai] = args[ai];
-            childArgs[args.Length] = "--port-file";
-            childArgs[args.Length + 1] = portFile;
+            string[] childArgs = new string[args.Length + 3];
+            childArgs[0] = appCjs;
+            for (int ai = 0; ai < args.Length; ai++) childArgs[ai + 1] = args[ai];
+            childArgs[args.Length + 1] = "--port-file";
+            childArgs[args.Length + 2] = portFile;
             psi.Arguments = JoinArgs(childArgs);
 
-            Diag("启动子进程：" + runner + " 参数=" + psi.Arguments);
+            Diag("启动子进程：" + nodeExe + " 参数=" + psi.Arguments);
             for (int attempt = 0; child == null; attempt++)
             {
                 Process candidate = new Process();
@@ -542,6 +543,38 @@ class Launcher
             Process.Start(psi);
         }
         catch { }
+    }
+
+    /* ---------- 从 exe 资源里解压整包运行时（node.exe + 应用 + OpenPencil 引擎） ---------- */
+    static void ExtractRuntimeZip(string dir)
+    {
+        string tmp = Path.Combine(dir, "runtime.zip.tmp");
+        using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("runtime.zip"))
+        {
+            if (s == null) throw new Exception("内置运行时缺失");
+            using (FileStream f = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                s.CopyTo(f);
+            }
+        }
+        try
+        {
+            using (ZipArchive zip = ZipFile.OpenRead(tmp))
+            {
+                foreach (ZipArchiveEntry entry in zip.Entries)
+                {
+                    if (entry.Name.Length == 0) continue; /* 目录项 */
+                    string dest = Path.Combine(dir, entry.FullName.Replace('/', Path.DirectorySeparatorChar));
+                    string parent = Path.GetDirectoryName(dest);
+                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                    entry.ExtractToFile(dest, true);
+                }
+            }
+        }
+        finally
+        {
+            try { File.Delete(tmp); } catch { }
+        }
     }
 
     /* ---------- 从 exe 资源里解压 WebView2 DLL ---------- */

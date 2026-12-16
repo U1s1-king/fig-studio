@@ -26,7 +26,7 @@ const BUILD = path.join(ROOT, 'build');
 const WEBVIEW2 = path.join(ROOT, 'vendor', 'webview2');
 const DIST = path.join(ROOT, 'dist');
 const PRODUCT = 'Figma解析工作台';
-const VERSION = '1.0.0';
+const VERSION = require(path.join(ROOT, 'package.json')).version;
 const CSC = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
 
 function log(msg) { console.log('[build] ' + msg); }
@@ -36,22 +36,31 @@ function ensureDir(p) { fs.mkdirSync(p, { recursive: true }); }
 log('打包 JS…');
 execFileSync(process.execPath, [path.join(__dirname, 'bundle.js')], { cwd: ROOT, stdio: 'inherit' });
 
-/* ---------- 2. Node SEA ---------- */
-log('生成单文件运行时（Node SEA）…');
-const seaConfig = {
-  main: path.join(BUILD, 'app.cjs'),
-  output: path.join(BUILD, 'fig-studio.exe'),
-  disableExperimentalSEAWarning: true,
-  useCodeCache: false
-};
-const seaConfigPath = path.join(BUILD, 'sea-config.json');
-fs.writeFileSync(seaConfigPath, JSON.stringify(seaConfig, null, 2));
-execFileSync(process.execPath, ['--build-sea=' + seaConfigPath], { cwd: ROOT, stdio: 'inherit' });
-
-const runnerPath = path.join(BUILD, 'fig-studio.exe');
-const runnerSize = fs.statSync(runnerPath).size;
-const runnerHash = crypto.createHash('sha256').update(fs.readFileSync(runnerPath)).digest('hex').slice(0, 16);
-log('运行时 ' + (runnerSize / 1048576).toFixed(1) + ' MB，版本指纹 ' + runnerHash);
+/* ---------- 2. 桌面运行时：node.exe + app.cjs + OpenPencil 渲染引擎 ---------- */
+log('准备桌面运行时（node.exe + 应用 + OpenPencil 引擎）…');
+const fflate = require(path.join(ROOT, 'vendor', 'web-libs', 'fflate.js'));
+const OP = path.join(ROOT, 'vendor', 'openpencil');
+const zipEntries = {};
+function addDir(rel, dir) {
+  for (const name of fs.readdirSync(dir)) {
+    const abs = path.join(dir, name);
+    const r = rel + '/' + name;
+    if (fs.statSync(abs).isDirectory()) addDir(r, abs);
+    else zipEntries[r] = fs.readFileSync(abs);
+  }
+}
+zipEntries['app.cjs'] = fs.readFileSync(path.join(BUILD, 'app.cjs'));
+zipEntries['node.exe'] = fs.readFileSync(process.execPath);
+const nodeLicense = path.join(ROOT, 'vendor', 'node-LICENSE.txt');
+if (fs.existsSync(nodeLicense)) zipEntries['node-LICENSE.txt'] = fs.readFileSync(nodeLicense);
+addDir('op', OP);
+log('压缩运行时（' + (Object.values(zipEntries).reduce((a, b) => a + b.length, 0) / 1048576).toFixed(0) + ' MB）…');
+const runtimeZip = fflate.zipSync(zipEntries, { level: 6 });
+const runnerPath = path.join(BUILD, 'runtime.zip');
+fs.writeFileSync(runnerPath, runtimeZip);
+const runnerSize = runtimeZip.length;
+const runnerHash = crypto.createHash('sha256').update(runtimeZip).digest('hex').slice(0, 16);
+log('运行时包 ' + (runnerSize / 1048576).toFixed(1) + ' MB，版本指纹 ' + runnerHash);
 
 /* ---------- 3. 画图标（纯 JS 栅格化 → ICO/BMP） ---------- */
 function buildIcon(file) {
@@ -148,7 +157,7 @@ execFileSync(CSC, [
   '/platform:anycpu',
   '/out:' + outExe,
   '/win32icon:' + iconPath,
-  '/resource:' + runnerPath + ',runner.exe',
+  '/resource:' + runnerPath + ',runtime.zip',
   '/resource:' + path.join(WEBVIEW2, 'Microsoft.Web.WebView2.Core.dll') + ',webview2/Microsoft.Web.WebView2.Core.dll',
   '/resource:' + path.join(WEBVIEW2, 'Microsoft.Web.WebView2.WinForms.dll') + ',webview2/Microsoft.Web.WebView2.WinForms.dll',
   '/resource:' + path.join(WEBVIEW2, 'WebView2Loader.x64.dll') + ',webview2/WebView2Loader.x64.dll',
@@ -156,6 +165,8 @@ execFileSync(CSC, [
   '/reference:System.dll',
   '/reference:System.Drawing.dll',
   '/reference:System.Windows.Forms.dll',
+  '/reference:System.IO.Compression.dll',
+  '/reference:System.IO.Compression.FileSystem.dll',
   '/reference:' + path.join(WEBVIEW2, 'Microsoft.Web.WebView2.Core.dll'),
   '/reference:' + path.join(WEBVIEW2, 'Microsoft.Web.WebView2.WinForms.dll'),
   csPath
@@ -166,7 +177,7 @@ const info = [
   PRODUCT + ' ' + VERSION,
   '构建时间：' + new Date().toISOString(),
   '运行时指纹：' + runnerHash,
-  '运行时大小：' + (runnerSize / 1048576).toFixed(1) + ' MB',
+  '运行时包大小：' + (runnerSize / 1048576).toFixed(1) + ' MB',
   'exe 大小：' + (fs.statSync(outExe).size / 1048576).toFixed(1) + ' MB',
   '',
   '首次启动会把内部运行时解压到本目录 .runtime\\，之后直接复用。',

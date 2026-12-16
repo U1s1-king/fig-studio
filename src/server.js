@@ -17,21 +17,22 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const os = require('os');
+const { spawn, spawnSync } = require('child_process');
 const crypto = require('crypto');
 
 /* ---------- 运行环境：普通 Node / 单文件 exe（SEA） ---------- */
 const seaApi = (() => { try { return require('node:sea'); } catch (e) { return null; } })();
 const IS_SEA = !!(seaApi && typeof seaApi.isSea === 'function' && seaApi.isSea());
 /* 构建脚本会把 public/ 内联成 globalThis.__FIG_ASSETS（仅 exe 版存在） */
-const BUNDLED_ASSETS = (IS_SEA && globalThis.__FIG_ASSETS) ? globalThis.__FIG_ASSETS : null;
+const BUNDLED_ASSETS = globalThis.__FIG_ASSETS ? globalThis.__FIG_ASSETS : null;
 
-const RUN_DIR = IS_SEA ? path.dirname(process.execPath) : __dirname;
-/* exe 版由启动器解压到 <exe目录>/.runtime/ 下运行，输出目录仍放在 exe 旁边 */
-const APP_ROOT = IS_SEA
-  ? (path.basename(RUN_DIR) === '.runtime' ? path.dirname(RUN_DIR) : RUN_DIR)
-  : path.join(__dirname, '..');
-const PUBLIC_DIR = IS_SEA ? null : path.join(__dirname, 'public');
+/* 打包版（app.cjs 被 node.exe 运行，前端资源已内联）：
+   运行时目录是 app.cjs 所在目录（<exe目录>/.runtime），输出目录放在 exe 旁边 */
+const ENTRY_DIR = BUNDLED_ASSETS ? path.dirname(process.argv[1] || process.execPath) : __dirname;
+const RUN_DIR = ENTRY_DIR;
+const APP_ROOT = BUNDLED_ASSETS ? path.dirname(ENTRY_DIR) : path.join(__dirname, '..');
+const PUBLIC_DIR = BUNDLED_ASSETS ? null : path.join(__dirname, 'public');
 
 const core = require('./lib/fig-core.js');
 const render = require('./lib/render.js');
@@ -56,6 +57,29 @@ const ARGS = parseArgs(process.argv);
 /* 由无边框启动器传入：不自己开浏览器，改为把监听地址写到文件里交给启动器 */
 const SHELL_MODE = !!process.env.FIG_SHELL || !!ARGS.portFile;
 const PORT_FILE = ARGS.portFile || process.env.FIG_PORT_FILE || '';
+
+/* ---------- OpenPencil 高保真渲染（桌面版运行时自带） ---------- */
+const OP_DIR = path.join(RUN_DIR, 'op');
+const OP_CLI = path.join(OP_DIR, 'op-cli.mjs');
+const OP_NODE = path.join(RUN_DIR, 'node.exe');
+function opAvailable() { return fs.existsSync(OP_CLI) && fs.existsSync(OP_NODE); }
+function jobOpDir(job) { const d = path.join(RUN_DIR, 'op-cache', job.id); fs.mkdirSync(d, { recursive: true }); return d; }
+function cleanupJobOp(job) { try { fs.rmSync(jobOpDir(job), { recursive: true, force: true }); } catch (e) { /* ignore */ } }
+function ensureOpSource(job) {
+  const dir = jobOpDir(job);
+  const src = path.join(dir, 'source.fig');
+  if (!fs.existsSync(src)) {
+    if (!job.sourceBuffer) throw new Error('原始 .fig 数据已释放，请重新拖入文件');
+    fs.writeFileSync(src, job.sourceBuffer);
+  }
+  return src;
+}
+function runOp(args, timeoutMs) {
+  return spawnSync(OP_NODE, [OP_CLI].concat(args), {
+    cwd: OP_DIR, encoding: 'utf8', timeout: timeoutMs || 180000, maxBuffer: 64 * 1024 * 1024,
+    env: Object.assign({}, process.env, { NO_COLOR: '1' })
+  });
+}
 
 /* ---------- 任务表 ---------- */
 const jobs = new Map(); /* id → job */
@@ -136,6 +160,8 @@ function parseJob(name, buffer) {
   while (jobs.size > 3) {
     const oldest = jobs.keys().next().value;
     if (oldest === id) break;
+    const oldJob = jobs.get(oldest);
+    if (oldJob) cleanupJobOp(oldJob);
     jobs.delete(oldest);
   }
   try {
@@ -146,6 +172,14 @@ function parseJob(name, buffer) {
     job.doc = doc;
     job.analysis = analyzeLib.analyze(doc);
     job.exportDir = path.join(ARGS.outDir, safeName(doc.fileName) + '_解析');
+    /* 保留原始字节，供 OpenPencil 高保真渲染；桌面版直接落盘，避免把大文件常驻内存 */
+    job.sourceBuffer = buffer;
+    if (opAvailable()) {
+      try {
+        fs.writeFileSync(path.join(jobOpDir(job), 'source.fig'), buffer);
+        job.sourceBuffer = null;
+      } catch (e) { /* 落盘失败就保留内存副本 */ }
+    }
     job.stage = 'done';
     job.elapsedMs = Date.now() - t0;
     /* 释放原始 buffer 引用，图片还在 doc.images 里 */
@@ -454,6 +488,38 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(200, { 'Content-Type': MIME[im.ext] || 'application/octet-stream', 'Cache-Control': 'max-age=3600' });
         return res.end(im.buf);
       }
+      if (req.method === 'GET' && sub === 'op/status') {
+        return json(res, 200, { available: opAvailable() });
+      }
+      if (req.method === 'GET' && sub === 'op/render') {
+        if (!opAvailable()) return json(res, 501, { error: '高保真渲染仅桌面版可用（在线版/开发模式没有内置 OpenPencil 引擎）' });
+        const nodeId = u.searchParams.get('node') || '';
+        const scale = Math.min(4, Math.max(0.25, Number(u.searchParams.get('scale')) || 1));
+        const format = (u.searchParams.get('format') || 'png').toLowerCase();
+        if (!nodeId) return json(res, 400, { error: '缺少 node' });
+        if (['png', 'jpg', 'webp', 'svg', 'pdf'].indexOf(format) < 0) return json(res, 400, { error: '不支持的格式：' + format });
+        try {
+          const dir = jobOpDir(job);
+          const safeNode = nodeId.replace(/[^0-9a-zA-Z:_-]/g, '_');
+          const cache = path.join(dir, 'r-' + safeNode + '-' + scale + '.' + format);
+          if (!fs.existsSync(cache)) {
+            const src = ensureOpSource(job);
+            const r = runOp(['export', src, '--node', nodeId, '-f', format, '-s', String(scale), '-o', cache]);
+            if (!fs.existsSync(cache)) {
+              const tail = ((r.stderr || '') + ' ' + (r.stdout || '')).split(/\r?\n/).filter(function (x) { return x.trim(); }).slice(-2).join(' | ');
+              return json(res, 500, { error: 'OpenPencil 渲染失败：' + (tail || ('exit ' + r.status)).slice(0, 300) });
+            }
+          }
+          const buf = fs.readFileSync(cache);
+          const mime = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', pdf: 'application/pdf' }[format];
+          const headers = { 'Content-Type': mime, 'Content-Length': buf.length, 'Cache-Control': 'no-store' };
+          if (u.searchParams.get('download') === '1') headers['Content-Disposition'] = 'attachment; filename="frame-' + safeNode + '.' + format + '"';
+          res.writeHead(200, headers);
+          return res.end(buf);
+        } catch (e) {
+          return json(res, 500, { error: '高保真渲染失败：' + e.message });
+        }
+      }
       if (req.method === 'GET' && sub === 'preview') {
         const html = previewFramePage(job, u.searchParams.get('frame'), Math.min(4, Math.max(0.05, Number(u.searchParams.get('zoom')) || 1)), u.searchParams.get('bg'), u.searchParams.get('hl'), u.searchParams.get('edit') === '1');
         if (html == null) { res.writeHead(404); return res.end('画板不存在'); }
@@ -502,6 +568,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: openFolder(dir), dir });
       }
       if (req.method === 'POST' && sub === 'close') {
+        cleanupJobOp(job);
         jobs.delete(job.id);
         return json(res, 200, { ok: true });
       }

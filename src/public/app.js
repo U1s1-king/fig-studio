@@ -1486,7 +1486,7 @@ function newPlayerState() {
   return {
     open: false, frameId: null, overlays: [], stack: [], scale: 1, flowIndex: 0, startFrame: null,
     screenEl: null, overlayEls: new Map(), heldEls: [], timers: [], epoch: 0, hotCache: new Map(),
-    hotFlashTimer: null
+    hotFlashTimer: null, hqCache: new Map()
   };
 }
 
@@ -1583,6 +1583,12 @@ function closePlayer() {
   const p = state.player;
   if (!p || !p.open) return;
   playerClearTimers();
+  if (p.hqCache) {
+    p.hqCache.forEach(function (v) {
+      if (v && v.then) v.then(function (u) { if (u) { try { URL.revokeObjectURL(u); } catch (e) { } } });
+    });
+    p.hqCache = new Map();
+  }
   if (p.hotFlashTimer) { clearTimeout(p.hotFlashTimer); p.hotFlashTimer = null; }
   if (p.screenEl) {
     try {
@@ -1691,6 +1697,68 @@ function playerUpdateChrome() {
 
 /* ---------------- 图层 / 屏幕 / 叠加层 ---------------- */
 
+/* ---------------- 高保真 PNG 缓存：同一帧只取一次，转场前预取目标帧 ---------------- */
+function playerGetHq(frameId) {
+  const p = state.player;
+  if (LOCAL || !state.opAvailable) return Promise.resolve(null);
+  const info = state.frameIndex.get(frameId);
+  if (!info) return Promise.resolve(null);
+  const frame = info.frame;
+  const proto = playerProto();
+  if (proto.scroll && proto.scroll[frameId]) return Promise.resolve(null);
+  if (!p.hqCache) p.hqCache = new Map();
+  if (p.hqCache.has(frameId)) {
+    const v = p.hqCache.get(frameId);
+    p.hqCache.delete(frameId);
+    p.hqCache.set(frameId, v);
+    return v;
+  }
+  const hs = frame.w > 1600 ? 1 : 2;
+  const url = jobBase() + '/op/render?node=' + encodeURIComponent(frameId) + '&format=png&scale=' + hs;
+  const pr = fetch(url)
+    .then(function (r) { return r.ok ? r.blob() : null; })
+    .then(function (b) { return b ? URL.createObjectURL(b) : null; })
+    .catch(function () { return null; });
+  p.hqCache.set(frameId, pr);
+  while (p.hqCache.size > 20) {
+    const firstKey = p.hqCache.keys().next().value;
+    if (firstKey === frameId) break;
+    const old = p.hqCache.get(firstKey);
+    p.hqCache.delete(firstKey);
+    if (old && old.then) old.then(function (u) { if (u) { try { URL.revokeObjectURL(u); } catch (e) { } } });
+  }
+  return pr;
+}
+
+function playerPrefetchHq() {
+  const p = state.player;
+  if (LOCAL || !state.opAvailable) return;
+  const proto = playerProto();
+  const targets = new Set();
+  const frames = [p.frameId].concat(p.overlays.map(o => o.id));
+  for (const fid of frames) {
+    for (const id of playerHotIds(fid)) {
+      const list = (proto.interactions || {})[id] || [];
+      for (const it of list) {
+        for (const a of it.actions || []) {
+          if (a.type === 'NODE' && a.target && state.frameIndex.has(a.target)) {
+            if (a.nav === 'NAVIGATE' || a.nav === 'OVERLAY' || a.nav === 'SWAP') targets.add(a.target);
+          }
+        }
+      }
+    }
+  }
+  if (!proto.total) {
+    const list = playerFrameList();
+    const idx = list.findIndex(f => f.id === p.frameId);
+    if (idx >= 0) {
+      targets.add(list[(idx + 1) % list.length].id);
+      targets.add(list[(idx - 1 + list.length) % list.length].id);
+    }
+  }
+  Array.from(targets).slice(0, 4).forEach(function (tid) { playerGetHq(tid); });
+}
+
 function playerBuildLayer(frame, scale, opts) {
   opts = opts || {};
   const wrap = document.createElement('div');
@@ -1707,6 +1775,7 @@ function playerBuildLayer(frame, scale, opts) {
     hq.className = 'p-hq';
     hq.alt = '';
     hq.draggable = false;
+    hq.onerror = function () { wrap.classList.remove('p-hq-on'); };
     hq.src = imgUrl(frame.image);
     wrap.appendChild(hq);
     wrap.classList.add('p-hq-on');
@@ -1715,14 +1784,13 @@ function playerBuildLayer(frame, scale, opts) {
     hq.className = 'p-hq';
     hq.alt = '';
     hq.draggable = false;
-    hq.onload = function () {
-      if (!hq.parentNode) return;
-      wrap.classList.add('p-hq-on');
-    };
-    hq.onerror = function () { if (hq.parentNode) hq.parentNode.removeChild(hq); };
-    const hs = frame.w > 1600 ? 1 : 2;
-    hq.src = jobBase() + '/op/render?node=' + encodeURIComponent(frame.id) + '&format=png&scale=' + hs;
     wrap.appendChild(hq);
+    playerGetHq(frame.id).then(function (u) {
+      if (!u) { if (hq.parentNode) hq.parentNode.removeChild(hq); return; }
+      hq.onload = function () { if (hq.parentNode) wrap.classList.add('p-hq-on'); };
+      hq.onerror = function () { if (hq.parentNode) hq.parentNode.removeChild(hq); };
+      hq.src = u;
+    });
   }
 
   const ifr = document.createElement('iframe');
@@ -1893,6 +1961,7 @@ function playerSetScreen(frameId, overlays, transition, opts) {
   }
   playerScheduleTimers();
   playerUpdateChrome();
+  playerPrefetchHq();
 }
 
 function playerRebuildScreen(transition, opts) {

@@ -863,6 +863,13 @@ const EDIT_SCRIPT = `
       if (d.type === 'fig-play:scrollcfg') initScroll(d.frameId, d.direction, d.behavior || {});
       if (d.type === 'fig-play:scrollto') scrollToNode(d.target, d.offset || null);
     });
+    /* 没有内部滚动的画板：把滚轮交给父页面，用来上下滚动播放视口 */
+    document.addEventListener('wheel', function (e) {
+      if (!document.body.classList.contains('fig-playing')) return;
+      if (e.defaultPrevented) return;
+      parent.postMessage({ type: 'fig-play:wheel', dx: e.deltaX, dy: e.deltaY }, '*');
+      e.preventDefault();
+    }, { passive: false });
 
     document.body.classList.add('fig-editing');
   })();

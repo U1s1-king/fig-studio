@@ -15,6 +15,7 @@ const state = {
   modal: { type: null, id: null, zoom: 1, fit: 1, src: '', title: '' },
   edit: { frameId: null, zoom: 1, overrides: {}, selected: null, history: [], redo: [] },
   player: { open: false, frameId: null, overlays: [], stack: [], scale: 1, flowIndex: 0, startFrame: null, screenEl: null, overlayEls: new Map(), heldEls: [], timers: [], epoch: 0, hotCache: new Map() },
+  canvas: { page: 'all', zoom: 1, x: 0, y: 0, needsFit: true },
   parentMap: null,
   nodeMap: null,
   frameIndex: null,
@@ -94,7 +95,7 @@ function applyHashState() {
   const q = new URLSearchParams(location.search || '');
   const get = k => h.get(k) || q.get(k);
   const tab = get('tab');
-  const tabs = ['overview', 'preview', 'editor', 'tokens', 'components', 'layers', 'assets', 'raw'];
+  const tabs = ['overview', 'preview', 'canvas', 'editor', 'tokens', 'components', 'layers', 'assets', 'raw'];
   if (tab && tabs.indexOf(tab) >= 0) {
     if (get('page')) state.preview.page = get('page');
     if (get('group')) state.preview.group = get('group');
@@ -278,6 +279,7 @@ function onParsed(data) {
   state.comp = { folder: 'all', q: '' };
   state.layer = { open: new Set(), sel: null, q: '' };
   state.edit = { frameId: null, zoom: 1, overrides: {}, selected: null, history: [], redo: [] };
+  state.canvas = { page: 'all', zoom: 1, x: 0, y: 0, needsFit: true };
   if (state.player && state.player.open) closePlayer();
   state.player = newPlayerState();
   buildIndexes();
@@ -304,6 +306,7 @@ function resetAll() {
   if (LOCAL) LOCAL.reset();
   if (state.player && state.player.open) closePlayer();
   state.data = null;
+  state.canvas = { page: 'all', zoom: 1, x: 0, y: 0, needsFit: true };
   state.parentMap = null; state.nodeMap = null; state.frameIndex = null;
   state.assetsFilter = 'all';
   $('#fileChip').classList.add('hidden');
@@ -412,10 +415,11 @@ async function exportAll() {
 function render() {
   if (!state.data) return;
   const c = $('#content');
-  const map = { overview: renderOverview, preview: renderPreview, editor: renderEditor, tokens: renderTokens, components: renderComponents, layers: renderLayers, assets: renderAssets, raw: renderRaw };
+  const map = { overview: renderOverview, preview: renderPreview, canvas: renderCanvas, editor: renderEditor, tokens: renderTokens, components: renderComponents, layers: renderLayers, assets: renderAssets, raw: renderRaw };
   c.innerHTML = (map[state.tab] || renderOverview)();
   if (state.tab === 'layers') renderLayersDetail();
   mountLocalFrames();
+  if (state.tab === 'canvas') bindCanvas();
   if (state.tab === 'editor') mountEditorFrame();
   /* 预览/组件 iframe 也套用编辑器里的修改 */
   $$('iframe[data-local-frame],iframe[data-ov-wire]').forEach(wireFrameOverrides);
@@ -546,6 +550,218 @@ function renderPreview() {
   html += '</div>';
   if (!list.length) html += '<div class="empty-hint">没有匹配的画板</div>';
   return html;
+}
+
+/* ===== 画布：类似 Figma 编辑页，把所有页面的画板按原坐标铺开 ===== */
+function canvasPageLayout(pg) {
+  const frames = pg.frames || [];
+  if (!frames.length) return { w: 320, h: 90, placements: [] };
+  const hasPos = frames.every(f => Number.isFinite(f.x) && Number.isFinite(f.y));
+  if (!hasPos) {
+    const gap = 60;
+    let cx = 0, cy = 0, rowH = 0;
+    const placements = [];
+    for (const f of frames) {
+      if (cx > 0 && cx + f.w > 4200) { cx = 0; cy += rowH + gap; rowH = 0; }
+      placements.push({ f, x: cx, y: cy });
+      cx += f.w + gap;
+      rowH = Math.max(rowH, f.h);
+    }
+    let w = 0;
+    for (const p of placements) w = Math.max(w, p.x + p.f.w);
+    return { w, h: cy + rowH, placements };
+  }
+  let minX = Infinity, minY = Infinity;
+  for (const f of frames) {
+    if (f.x < minX) minX = f.x;
+    if (f.y < minY) minY = f.y;
+  }
+  let w = 0, h = 0;
+  const placements = frames.map(f => {
+    const x = f.x - minX, y = f.y - minY;
+    if (x + f.w > w) w = x + f.w;
+    if (y + f.h > h) h = y + f.h;
+    return { f, x, y };
+  });
+  return { w, h, placements };
+}
+
+function renderCanvas() {
+  const d = state.data;
+  const cv = state.canvas;
+  const pages = d.pages.filter(p => cv.page === 'all' || p.id === cv.page);
+  const headerH = 56;
+  const pageGap = 44;
+  let worldW = 0, worldH = 0, cursorY = 0, html = '';
+  for (const pg of pages) {
+    const lay = canvasPageLayout(pg);
+    const boxW = Math.max(lay.w, 220);
+    const boxH = Math.max(lay.h, 80);
+    const framesHtml = [];
+    for (const item of lay.placements) {
+      const f = item.f;
+      let inner;
+      if (f.kind === 'image') {
+        inner = '<img loading="lazy" draggable="false" src="' + imgUrl(f.image) + '">';
+      } else if (LOCAL) {
+        inner = '<iframe scrolling="no" data-local-frame="' + esc(f.id) + '" data-zoom="1" style="width:' + f.w + 'px;height:' + f.h + 'px"></iframe>';
+      } else {
+        inner = '<iframe loading="lazy" scrolling="no" src="' + previewSrc(f.id, 1) + '" style="width:' + f.w + 'px;height:' + f.h + 'px"></iframe>';
+      }
+      framesHtml.push('<div class="cv-frame" data-open-frame="' + esc(f.id) + '" style="left:' + item.x + 'px;top:' + item.y + 'px;width:' + f.w + 'px;height:' + f.h + 'px">' +
+        '<div class="cv-label"><b>' + esc(normFrameName(f.name)) + '</b><span>' + f.w + '×' + f.h + '</span></div>' +
+        '<div class="cv-frame-body" style="width:' + f.w + 'px;height:' + f.h + 'px">' + inner + '</div></div>');
+    }
+    html += '<div class="cv-page" style="left:0;top:' + cursorY + 'px;width:' + Math.max(boxW, 300) + 'px;height:' + (headerH + boxH) + 'px">' +
+      '<div class="cv-page-head"><b>' + esc(pg.name) + '</b><span>' + pg.frames.length + ' 个画板</span></div>' +
+      '<div class="cv-page-body" style="top:' + headerH + 'px;width:' + boxW + 'px;height:' + boxH + 'px">' +
+        (framesHtml.length ? framesHtml.join('') : '<div class="cv-empty">此页没有画板</div>') +
+      '</div></div>';
+    if (boxW > worldW) worldW = boxW;
+    cursorY += headerH + boxH + pageGap;
+    if (cursorY > worldH) worldH = cursorY;
+  }
+  if (!pages.length) html = '<div class="cv-empty">没有页面</div>';
+  worldW = Math.max(420, worldW + 80);
+  worldH = Math.max(220, worldH + 40);
+  const totalFrames = d.pages.reduce((s, p) => s + p.frames.length, 0);
+  const opts = '<option value="all"' + (cv.page === 'all' ? ' selected' : '') + '>全部页面</option>' +
+    d.pages.map(p => '<option value="' + esc(p.id) + '"' + (cv.page === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
+  return '<div class="canvas-wrap">' +
+    '<div class="canvas-toolbar">' +
+      '<select data-canvas-page>' + opts + '</select>' +
+      '<span class="count">' + totalFrames + ' 个画板 · ' + d.pages.length + ' 个页面</span>' +
+      '<span class="grow"></span>' +
+      '<button class="btn tiny ghost" data-canvas-act="zoom-out" title="缩小">−</button>' +
+      '<span class="canvas-zoom" data-canvas-zoom>100%</span>' +
+      '<button class="btn tiny ghost" data-canvas-act="zoom-in" title="放大">+</button>' +
+      '<button class="btn tiny ghost" data-canvas-act="fit" title="适应窗口">适应画布</button>' +
+      '<button class="btn tiny ghost" data-canvas-act="one" title="100% 缩放">100%</button>' +
+    '</div>' +
+    '<div class="canvas-viewport" id="canvasViewport">' +
+      '<div class="canvas-world" id="canvasWorld" data-w="' + worldW + '" data-h="' + worldH + '" style="width:' + worldW + 'px;height:' + worldH + 'px">' + html + '</div>' +
+      '<div class="canvas-hint">拖动平移 · Ctrl/⌘+滚轮缩放 · 点击画板打开</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function bindCanvas() {
+  const vp = document.getElementById('canvasViewport');
+  const world = document.getElementById('canvasWorld');
+  if (!vp || !world) return;
+  const cv = state.canvas;
+  const worldW = Number(world.dataset.w) || 1000;
+  const worldH = Number(world.dataset.h) || 700;
+  function apply() {
+    if (!world.isConnected) return;
+    world.style.transform = 'translate(' + cv.x + 'px,' + cv.y + 'px) scale(' + cv.zoom + ')';
+    world.dataset.w = worldW; world.dataset.h = worldH;
+    const z = document.querySelector('[data-canvas-zoom]');
+    if (z) z.textContent = Math.round(cv.zoom * 100) + '%';
+  }
+  function fit() {
+    const vw = vp.clientWidth || 1000, vh = vp.clientHeight || 700;
+    let z = Math.min((vw - 48) / worldW, (vh - 48) / worldH, 1);
+    if (!isFinite(z) || z <= 0) z = 0.1;
+    z = Math.max(0.02, z);
+    cv.zoom = z;
+    cv.x = Math.max(16, (vw - worldW * z) / 2);
+    cv.y = 20;
+    apply();
+  }
+  function zoomAt(factor, cx, cy) {
+    const old = cv.zoom;
+    const z = Math.max(0.05, Math.min(4, old * factor));
+    if (z === old) return;
+    cv.x = cx - (cx - cv.x) * (z / old);
+    cv.y = cy - (cy - cv.y) * (z / old);
+    cv.zoom = z;
+    apply();
+  }
+  function center() { return { x: vp.clientWidth / 2, y: vp.clientHeight / 2 }; }
+  if (cv.needsFit) { fit(); cv.needsFit = false; } else apply();
+
+  const wrap = vp.parentElement;
+  const sel = wrap.querySelector('[data-canvas-page]');
+  if (sel) sel.addEventListener('change', function () {
+    state.canvas.page = this.value;
+    state.canvas.needsFit = true;
+    render();
+  });
+  wrap.querySelectorAll('[data-canvas-act]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const act = btn.dataset.canvasAct;
+      const c = center();
+      if (act === 'fit') { fit(); }
+      else if (act === 'one') {
+        const old = cv.zoom;
+        const z = 1;
+        cv.x = c.x - (c.x - cv.x) * (z / old);
+        cv.y = c.y - (c.y - cv.y) * (z / old);
+        cv.zoom = z;
+        apply();
+        cv.needsFit = false;
+      } else if (act === 'zoom-in') zoomAt(1.25, c.x, c.y);
+      else if (act === 'zoom-out') zoomAt(0.8, c.x, c.y);
+    });
+  });
+  vp.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) {
+      const r = vp.getBoundingClientRect();
+      zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+    } else {
+      cv.x -= e.deltaX;
+      cv.y -= e.deltaY;
+      apply();
+    }
+  }, { passive: false });
+
+  let drag = null, moved = false, suppressClick = false;
+  function onMove(e) {
+    if (!drag) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (!moved && Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+    if (moved) {
+      vp.classList.add('dragging');
+      cv.x = drag.x + dx;
+      cv.y = drag.y + dy;
+      apply();
+    }
+  }
+  function onUp() {
+    if (!drag) return;
+    drag = null;
+    window.removeEventListener('pointermove', onMove, true);
+    window.removeEventListener('pointerup', onUp, true);
+    window.removeEventListener('pointercancel', onUp, true);
+    vp.classList.remove('dragging');
+    if (moved) { suppressClick = true; setTimeout(function () { suppressClick = false; }, 0); }
+  }
+  vp.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0) return;
+    drag = { sx: e.clientX, sy: e.clientY, x: cv.x, y: cv.y };
+    moved = false;
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
+  });
+  vp.addEventListener('pointerdown', function (e) {
+    /* 中键拖动也平移 */
+    if (e.button !== 1) return;
+    e.preventDefault();
+    drag = { sx: e.clientX, sy: e.clientY, x: cv.x, y: cv.y };
+    moved = true;
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
+  });
+  vp.addEventListener('click', function (e) {
+    if (!suppressClick) return;
+    suppressClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
 }
 
 /* ===== 设计标准 ===== */
@@ -1534,10 +1750,20 @@ function playerIsPlayerSource(source) {
   return false;
 }
 
+function playerViewportBy(dx, dy) {
+  const p = state.player;
+  if (!p || !p.screenEl) return;
+  const vp = p.screenEl.closest('.p-viewport');
+  if (!vp) return;
+  vp.scrollTop += Number(dy) || 0;
+  vp.scrollLeft += Number(dx) || 0;
+}
+
 function playerIframeMessage(d, source) {
   if (!state.player.open) return;
   if (d.type === 'fig-play:key') { playerKeyEvent(d); return; }
   if (d.type === 'fig-play:pointer') { playerHandlePointer(d); return; }
+  if (d.type === 'fig-play:wheel') { playerViewportBy(d.dx, d.dy); return; }
   if (d.type === 'fig-play:bg') { playerClick(null); return; }
   if (d.type === 'fig-edit:select') { playerClick(d.id); return; }
 }
@@ -1551,8 +1777,10 @@ function startPlayer(opts) {
   state.player = newPlayerState();
   const p = state.player;
   ensurePlayerDom();
+  const scenes = document.getElementById('playerScenes');
+  if (scenes) scenes.innerHTML = '';
   const device = document.getElementById('playerDevice');
-  if (device) device.innerHTML = '';
+  if (device) device.querySelectorAll('.p-hold').forEach(function (el) { el.remove(); });
   document.getElementById('player').classList.remove('hidden');
   document.body.classList.add('player-open');
 
@@ -1599,6 +1827,8 @@ function closePlayer() {
     p.screenEl.remove();
   }
   p.screenEl = null;
+  const dev = document.getElementById('playerDevice');
+  if (dev) dev.querySelectorAll('.p-hold').forEach(function (el) { el.remove(); });
   p.open = false;
   p.overlayEls = new Map();
   p.heldEls = [];
@@ -1630,7 +1860,7 @@ function ensurePlayerDom() {
       '<span class="player-count" id="playerCount"></span>' +
     '</div>' +
     '<div class="player-stage" id="playerStage">' +
-      '<div class="player-device" id="playerDevice"></div>' +
+      '<div class="player-device" id="playerDevice"><div class="p-viewport" id="playerViewport"><div class="p-scenes" id="playerScenes"></div></div></div>' +
       '<div class="player-hint" id="playerHint"></div>' +
     '</div>';
   document.body.appendChild(div);
@@ -1682,9 +1912,12 @@ function playerUpdateChrome() {
   const proto = playerProto();
   const hintEl = document.getElementById('playerHint');
   if (hintEl) {
-    hintEl.textContent = proto.total
+    let hint = proto.total
       ? '点击热区跳转 · 悬停/按下触发交互 · ← → 切换画板 · Backspace 返回 · Esc 退出'
       : '点击画面或按 → 下一张 · ← 上一张 · Esc 退出';
+    const dev = document.getElementById('playerDevice');
+    if (dev && dev.classList.contains('p-scrollable')) hint += ' · 滚轮/触控板上下滚动';
+    hintEl.textContent = hint;
   }
   const backBtn = document.getElementById('playerBack');
   if (backBtn) backBtn.disabled = !(p.overlays.length || p.stack.length);
@@ -1759,6 +1992,90 @@ function playerPrefetchHq() {
   Array.from(targets).slice(0, 4).forEach(function (tid) { playerGetHq(tid); });
 }
 
+function playerGeoRects(frameId) {
+  const rects = playerProto().rects || {};
+  const out = [];
+  for (const id of playerHotIds(frameId)) {
+    const r = rects[id];
+    if (r && r.frame === frameId) out.push({ id: id, x: r.x, y: r.y, w: r.w, h: r.h, o: r.o || 0 });
+  }
+  out.sort(function (a, b) { return a.o - b.o; });
+  return out;
+}
+
+/* 高保真画面上的热区：直接按 .fig 里的节点几何画命中框，避免近似渲染与高保真画面的偏移 */
+function playerBindGeo(geo) {
+  let drag = null;
+  let suppressClick = false;
+  function hotOf(t) {
+    if (!t || !t.closest) return null;
+    return t.closest('.p-hotspot[data-id]');
+  }
+  geo.addEventListener('pointerover', function (e) {
+    const h = hotOf(e.target), from = hotOf(e.relatedTarget);
+    if (h && h !== from) playerHandlePointer({ phase: 'enter', id: h.dataset.id });
+  });
+  geo.addEventListener('pointerout', function (e) {
+    const h = hotOf(e.target), to = hotOf(e.relatedTarget);
+    if (h && h !== to) playerHandlePointer({ phase: 'leave', id: h.dataset.id });
+  });
+  geo.addEventListener('pointerdown', function (e) {
+    const h = hotOf(e.target);
+    if (!h) return;
+    drag = { id: h.dataset.id, x: e.clientX, y: e.clientY, fired: false };
+    const myDrag = drag;
+    playerHandlePointer({ phase: 'down', id: myDrag.id });
+    function move(ev) {
+      if (!geo.isConnected || !myDrag || myDrag.fired) return;
+      if (Math.abs(ev.clientX - myDrag.x) + Math.abs(ev.clientY - myDrag.y) > 14) {
+        myDrag.fired = true;
+        playerHandlePointer({ phase: 'dragstart', id: myDrag.id });
+      }
+    }
+    function up(ev) {
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', up, true);
+      if (!geo.isConnected) { drag = null; return; }
+      const upHot = (ev.target && ev.target.closest) ? ev.target.closest('.p-hotspot[data-id]') : null;
+      playerHandlePointer({ phase: 'up', id: upHot ? upHot.dataset.id : '', pressedId: myDrag.id, hadHot: !!upHot });
+      if (myDrag.fired) { suppressClick = true; setTimeout(function () { suppressClick = false; }, 400); }
+      drag = null;
+    }
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', up, true);
+  });
+  geo.addEventListener('click', function (e) {
+    if (suppressClick) { suppressClick = false; return; }
+    e.preventDefault();
+    e.stopPropagation();
+    const h = hotOf(e.target);
+    if (h) playerClick(h.dataset.id);
+    else if (e.target === geo) playerClick(null);
+  });
+  geo.addEventListener('mouseout', function (e) {
+    if (!e.relatedTarget) playerHandlePointer({ phase: 'leaveall' });
+  });
+}
+
+function playerBuildGeo(frame, scale) {
+  const list = playerGeoRects(frame.id);
+  if (!list.length) return null;
+  const geo = document.createElement('div');
+  geo.className = 'p-geo';
+  for (const g of list) {
+    const d = document.createElement('div');
+    d.className = 'p-hotspot';
+    d.dataset.id = g.id;
+    d.style.left = (Math.round(g.x * scale * 100) / 100) + 'px';
+    d.style.top = (Math.round(g.y * scale * 100) / 100) + 'px';
+    d.style.width = Math.max(2, Math.round(g.w * scale * 100) / 100) + 'px';
+    d.style.height = Math.max(2, Math.round(g.h * scale * 100) / 100) + 'px';
+    geo.appendChild(d);
+  }
+  playerBindGeo(geo);
+  return geo;
+}
+
 function playerBuildLayer(frame, scale, opts) {
   opts = opts || {};
   const wrap = document.createElement('div');
@@ -1767,15 +2084,21 @@ function playerBuildLayer(frame, scale, opts) {
   wrap.style.width = Math.round(frame.w * scale) + 'px';
   wrap.style.height = Math.round(frame.h * scale) + 'px';
 
-  let hq = null;
   const proto = playerProto();
   const scrollable = !!(proto.scroll && proto.scroll[frame.id]);
+  const geo = playerFrameUsesGeo(frame, scrollable, opts) ? playerBuildGeo(frame, scale) : null;
+  const useGeo = !!geo;
+
+  let hq = null;
   if (frame.kind === 'image' && frame.image) {
     hq = document.createElement('img');
     hq.className = 'p-hq';
     hq.alt = '';
     hq.draggable = false;
-    hq.onerror = function () { wrap.classList.remove('p-hq-on'); };
+    hq.onerror = function () {
+      wrap.classList.remove('p-hq-on');
+      wrap.classList.remove('p-geo-mode');
+    };
     hq.src = imgUrl(frame.image);
     wrap.appendChild(hq);
     wrap.classList.add('p-hq-on');
@@ -1786,9 +2109,17 @@ function playerBuildLayer(frame, scale, opts) {
     hq.draggable = false;
     wrap.appendChild(hq);
     playerGetHq(frame.id).then(function (u) {
-      if (!u) { if (hq.parentNode) hq.parentNode.removeChild(hq); return; }
+      if (!u) {
+        if (hq.parentNode) hq.parentNode.removeChild(hq);
+        wrap.classList.remove('p-geo-mode');
+        return;
+      }
       hq.onload = function () { if (hq.parentNode) wrap.classList.add('p-hq-on'); };
-      hq.onerror = function () { if (hq.parentNode) hq.parentNode.removeChild(hq); };
+      hq.onerror = function () {
+        if (hq.parentNode) hq.parentNode.removeChild(hq);
+        wrap.classList.remove('p-hq-on');
+        wrap.classList.remove('p-geo-mode');
+      };
       hq.src = u;
     });
   }
@@ -1803,8 +2134,21 @@ function playerBuildLayer(frame, scale, opts) {
   if (LOCAL) ifr.srcdoc = LOCAL.previewHtml(frame.id, scale, null, true);
   else ifr.src = jobBase() + '/preview?frame=' + encodeURIComponent(frame.id) + '&zoom=' + scale + '&edit=1';
   wrap.appendChild(ifr);
+
+  if (geo) {
+    wrap.appendChild(geo);
+    wrap.classList.add('p-geo-mode');
+  }
   if (opts.held) wrap.style.pointerEvents = 'none';
   return wrap;
+}
+
+function playerFrameUsesGeo(frame, scrollable, opts) {
+  if (scrollable || (opts && opts.noHq)) return false;
+  const list = playerGeoRects(frame.id);
+  if (!list.length) return false;
+  if (frame.kind === 'image' && frame.image) return true;
+  return !LOCAL && !!state.opAvailable;
 }
 
 function playerLayerReady(ifr, frameId) {
@@ -1964,6 +2308,19 @@ function playerSetScreen(frameId, overlays, transition, opts) {
   playerPrefetchHq();
 }
 
+function playerFrameHasOverlayAction(frameId) {
+  const proto = playerProto();
+  for (const id of playerHotIds(frameId)) {
+    const list = (proto.interactions || {})[id] || [];
+    for (const it of list) {
+      for (const a of it.actions || []) {
+        if (a.type === 'NODE' && (a.nav === 'OVERLAY' || a.nav === 'SWAP')) return true;
+      }
+    }
+  }
+  return false;
+}
+
 function playerRebuildScreen(transition, opts) {
   opts = opts || {};
   const p = state.player;
@@ -1971,39 +2328,59 @@ function playerRebuildScreen(transition, opts) {
   if (!info) return;
   const stage = document.getElementById('playerStage');
   const device = document.getElementById('playerDevice');
-  if (!stage || !device) return;
+  const viewport = document.getElementById('playerViewport');
+  const scenes = document.getElementById('playerScenes');
+  if (!stage || !device || !viewport || !scenes) return;
   const frame = info.frame;
   const availW = Math.max(160, (stage.clientWidth || window.innerWidth) - 40);
   const availH = Math.max(160, (stage.clientHeight || window.innerHeight - 120) - 56);
-  const scale = Math.max(0.05, Math.min(2, Math.min(availW / Math.max(1, frame.w), availH / Math.max(1, frame.h))));
+  const keepFit = playerFrameScrolls(p.frameId) || playerFrameHasOverlayAction(p.frameId);
+  let scale, viewportH;
+  if (keepFit) {
+    /* 原型内部滚动 / 带叠加层的画板：整帧缩放到窗口里，叠加层与滚动坐标保持稳定 */
+    scale = Math.max(0.05, Math.min(2, Math.min(availW / Math.max(1, frame.w), availH / Math.max(1, frame.h))));
+    viewportH = frame.h * scale;
+  } else {
+    /* 其它画板：保持正常宽度比例（不放大），高度不够时限制高度并允许上下滚动 */
+    scale = Math.max(0.05, Math.min(1, availW / Math.max(1, frame.w)));
+    viewportH = Math.min(frame.h * scale, availH);
+  }
   p.scale = scale;
   device.style.width = Math.round(frame.w * scale) + 'px';
-  device.style.height = Math.round(frame.h * scale) + 'px';
+  device.style.height = Math.round(viewportH) + 'px';
+  scenes.style.width = Math.round(frame.w * scale) + 'px';
+  scenes.style.height = Math.round(frame.h * scale) + 'px';
+  device.classList.toggle('p-scrollable', frame.h * scale > viewportH + 1);
 
   const old = p.screenEl;
   /* 清掉上一次还没结束的转场屏幕 */
-  Array.from(device.children).forEach(function (el) {
+  Array.from(scenes.children).forEach(function (el) {
     if (el !== old) el.remove();
   });
+  Array.from(device.children).forEach(function (el) {
+    if (el.classList && el.classList.contains('p-hold')) el.remove();
+  });
+  p.heldEls = [];
 
   const built = playerBuildScreen(p.frameId, p.overlays, scale);
   if (!built) return;
   const fresh = built.el;
   p.screenEl = fresh;
   p.overlayEls = built.overlayEls;
-  p.heldEls = [];
 
   if (old && old.parentNode) {
     if (transition && transition.duration > 0 && transition.type !== 'INSTANT') {
-      device.appendChild(fresh);
+      scenes.appendChild(fresh);
       playerAnimateScreens(old, fresh, transition, frame.w * scale, frame.h * scale);
     } else {
       old.remove();
-      device.appendChild(fresh);
+      scenes.appendChild(fresh);
     }
   } else {
-    device.appendChild(fresh);
+    scenes.appendChild(fresh);
   }
+  viewport.scrollTop = 0;
+  viewport.scrollLeft = 0;
 }
 
 function playerSetOverlays(next, opts) {
@@ -2323,6 +2700,18 @@ function playerOpenUrl(url, newTab) {
 function playerScrollTo(target, offset, transition) {
   const p = state.player;
   if (!p.screenEl) return;
+  const r = (playerProto().rects || {})[target];
+  if (r && r.frame === p.frameId) {
+    const vp = document.getElementById('playerViewport');
+    if (vp) {
+      const oy = offset && offset.y ? Number(offset.y) : 0;
+      const ox = offset && offset.x ? Number(offset.x) : 0;
+      const top = Math.max(0, (r.y - oy) * p.scale);
+      const left = Math.max(0, (r.x - ox) * p.scale);
+      try { vp.scrollTo({ top: top, left: left, behavior: transition && transition.duration > 0 ? 'smooth' : 'auto' }); }
+      catch (e) { vp.scrollTop = top; vp.scrollLeft = left; }
+    }
+  }
   p.screenEl.querySelectorAll('iframe.p-iframe').forEach(function (ifr) {
     try { ifr.contentWindow.postMessage({ type: 'fig-play:scrollto', target: target, offset: offset || null, transition: transition || null }, '*'); } catch (e) { }
   });
@@ -2430,7 +2819,8 @@ function playerStartHold(sourceId, nav, kind) {
   if (!info) return;
   const layer = playerBuildLayer(info.frame, p.scale, { held: true });
   layer.classList.add('p-hold');
-  p.screenEl.appendChild(layer);
+  const host = document.getElementById('playerDevice') || p.screenEl;
+  host.appendChild(layer);
   const rec = { id: sourceId, kind: kind, target: nav.target, transition: nav.transition || null, el: layer, frame: info.frame };
   p.heldEls.push(rec);
   playerAnimateHold(rec, true);
@@ -2590,10 +2980,26 @@ function playerReflow() {
 
 /* ---------------- 高保真/热区几何辅助 ---------------- */
 
+function playerFrameScrolls(frameId) {
+  const proto = playerProto();
+  return !!(proto.scroll && proto.scroll[frameId]);
+}
+
 function playerNodeRect(nodeId) {
   const p = state.player;
   const screen = p.screenEl;
   if (!screen || !nodeId) return null;
+  /* 优先用 .fig 里的真实几何（与高保真画面一致），滚动画板仍用 iframe 测当前滚动后的位置 */
+  const proto = playerProto();
+  const gr = (proto.rects || {})[nodeId];
+  if (gr && !playerFrameScrolls(gr.frame)) {
+    if (gr.frame === p.frameId) return { x: gr.x, y: gr.y, w: gr.w, h: gr.h };
+    for (const ov of p.overlays) {
+      if (ov.id === gr.frame && ov.x != null && ov.y != null) {
+        return { x: gr.x + ov.x, y: gr.y + ov.y, w: gr.w, h: gr.h };
+      }
+    }
+  }
   const layers = [];
   const base = screen.querySelector('.p-base');
   if (base) layers.push({ el: base, ox: 0, oy: 0 });
@@ -2615,7 +3021,7 @@ function playerNodeRect(nodeId) {
 
 function playerLayerHotRects(layerEl, ox, oy) {
   const out = [];
-  if (!layerEl) return out;
+  if (!layerEl || layerEl.classList.contains('p-geo-mode')) return out;
   const ifr = layerEl.querySelector('iframe.p-iframe');
   const doc = ifr && ifr.contentDocument;
   if (!doc) return out;
@@ -2647,6 +3053,8 @@ function playerFlashHotspots() {
   if (!screen) return;
   const hot = screen.querySelector('.p-hotlayer');
   if (!hot) return;
+  const geos = screen.querySelectorAll('.p-geo');
+  geos.forEach(function (g) { g.classList.add('show'); });
   const rects = playerHotRects();
   hot.innerHTML = '';
   for (const r of rects) {
@@ -2661,6 +3069,7 @@ function playerFlashHotspots() {
   hot.classList.add('show');
   if (p.hotFlashTimer) clearTimeout(p.hotFlashTimer);
   p.hotFlashTimer = setTimeout(function () {
+    geos.forEach(function (g) { g.classList.remove('show'); });
     hot.classList.remove('show');
     hot.innerHTML = '';
     p.hotFlashTimer = null;

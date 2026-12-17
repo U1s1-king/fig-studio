@@ -192,14 +192,69 @@ function protoInteractionList(node) {
   return out;
 }
 
+function pMatrixMul(a, b) {
+  return {
+    m00: a.m00 * b.m00 + a.m01 * b.m10, m01: a.m00 * b.m01 + a.m01 * b.m11,
+    m02: a.m00 * b.m02 + a.m01 * b.m12 + a.m02,
+    m10: a.m10 * b.m00 + a.m11 * b.m10, m11: a.m10 * b.m01 + a.m11 * b.m11,
+    m12: a.m10 * b.m02 + a.m11 * b.m12 + a.m12
+  };
+}
+
+function pMatrixInv(m) {
+  const det = m.m00 * m.m11 - m.m01 * m.m10 || 1e-9;
+  return {
+    m00: m.m11 / det, m01: -m.m01 / det,
+    m02: (m.m01 * m.m12 - m.m02 * m.m11) / det,
+    m10: -m.m10 / det, m11: m.m00 / det,
+    m12: (m.m02 * m.m10 - m.m00 * m.m12) / det
+  };
+}
+
+/* 计算 node 在所属顶层画板坐标系里的包围盒（热区几何，供播放器直接叠加在高保真画面上） */
+function pRectInFrame(doc, node, frame) {
+  const a = core.absoluteOf(doc, node);
+  const f = core.absoluteOf(doc, frame);
+  const rel = pMatrixMul(pMatrixInv(f), a);
+  const w = node.size ? node.size.x : 0, h = node.size ? node.size.y : 0;
+  const pts = [[0, 0], [w, 0], [w, h], [0, h]].map(function (p) {
+    return { x: rel.m00 * p[0] + rel.m01 * p[1] + rel.m02, y: rel.m10 * p[0] + rel.m11 * p[1] + rel.m12 };
+  });
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return { x: Math.round(minX * 100) / 100, y: Math.round(minY * 100) / 100, w: Math.round((maxX - minX) * 100) / 100, h: Math.round((maxY - minY) * 100) / 100 };
+}
+
 function extractPrototype(doc) {
   const changes = (doc.msg && doc.msg.nodeChanges) || [];
   const interactions = {};
+  const rects = {};
   const overlay = {};
   const scroll = {};
   const scrollBehavior = {};
   const targets = new Set();
+  const scrollTargets = new Set();
   let total = 0;
+  const orderMap = new Map();
+  (doc.ordered || []).forEach(function (n, i) { orderMap.set(gk(n.guid), i); });
+
+  /* 向上找到顶层画板（父级是 CANVAS 的节点） */
+  function topFrameOf(node) {
+    let cur = node, guard = 0;
+    while (cur && guard++ < 120) {
+      const pg = cur.parentIndex && cur.parentIndex.guid;
+      const par = pg ? doc.byId.get(gk(pg)) : null;
+      if (par && par.type === 'CANVAS') return cur;
+      if (!par) return null;
+      cur = par;
+    }
+    return null;
+  }
 
   for (const n of changes) {
     if (n.scrollDirection && typeof n.scrollDirection === 'string') scroll[gk(n.guid)] = n.scrollDirection;
@@ -208,9 +263,37 @@ function extractPrototype(doc) {
     if (ov) overlay[gk(n.guid)] = ov;
     const list = protoInteractionList(n);
     if (list.length) {
-      interactions[gk(n.guid)] = list;
+      const id = gk(n.guid);
+      interactions[id] = list;
       total += list.length;
-      for (const it of list) for (const a of it.actions) if (a.target) targets.add(a.target);
+      for (const it of list) for (const a of it.actions) {
+        if (a.target) targets.add(a.target);
+        if (a.type === 'NODE' && a.nav === 'SCROLL_TO' && a.target) scrollTargets.add(a.target);
+      }
+      const top = topFrameOf(n);
+      if (top) {
+        const r = pRectInFrame(doc, n, top);
+        if (r.w > 0 && r.h > 0) {
+          r.frame = gk(top.guid);
+          r.o = orderMap.has(id) ? orderMap.get(id) : 0;
+          rects[id] = r;
+        }
+      }
+    }
+  }
+
+  /* SCROLL_TO 的目标节点可能没有交互，也补一份几何，供普通长画板的播放视口滚动定位 */
+  for (const sid of scrollTargets) {
+    if (rects[sid]) continue;
+    const tn = doc.byId.get(sid);
+    if (!tn) continue;
+    const top = topFrameOf(tn);
+    if (!top) continue;
+    const r = pRectInFrame(doc, tn, top);
+    if (r.w > 0 && r.h > 0) {
+      r.frame = gk(top.guid);
+      r.o = orderMap.has(sid) ? orderMap.get(sid) : 0;
+      rects[sid] = r;
     }
   }
 
@@ -274,6 +357,7 @@ function extractPrototype(doc) {
 
   return {
     interactions: interactions,
+    rects: rects,
     total: total,
     targets: Array.from(targets),
     starts: starts,
@@ -488,6 +572,8 @@ function analyze(doc) {
         type: c.type,
         w: Math.round(w),
         h: Math.round(h),
+        x: Math.round(c.transform ? c.transform.m02 : 0),
+        y: Math.round(c.transform ? c.transform.m12 : 0),
         group: guessGroup(c.size, !!ip),
         kind: ip ? 'image' : 'render',
         image: ip ? ip.hash : null,

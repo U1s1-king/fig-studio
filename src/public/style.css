@@ -422,3 +422,48 @@ pre.raw-view { background: #0d0d11; border: 1px solid var(--line); border-radius
 .player-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font-size: 11.5px; color: #8b8b96; background: #14141acc; border: 1px solid #ffffff14; border-radius: 999px; padding: 5px 12px; pointer-events: none; white-space: nowrap; }
 .player-bar .btn:disabled { opacity: .35; cursor: default; }
 body.player-open { overflow: hidden; }
+
+/* 高保真播放：按 .fig 几何布置的热区（与 PNG 对齐） */
+.p-geo { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 2; display: none; }
+.p-frame.p-geo-mode > .p-geo { display: block; }
+.p-frame.p-geo-mode > iframe.p-iframe { pointer-events: none; }
+.p-hotspot { position: absolute; box-sizing: border-box; cursor: pointer; background: transparent; }
+.p-geo.show .p-hotspot { background: rgba(110, 168, 255, .16); outline: 2px solid rgba(110, 168, 255, .95); outline-offset: -1px; border-radius: 6px; }
+
+/* 播放视口：限高 + 垂直滚动（普通画板）；原型内部滚动 / 叠加层画板仍整帧适配 */
+.p-viewport { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #45454f transparent; }
+.p-scenes { position: relative; }
+.p-viewport::-webkit-scrollbar { width: 8px; }
+.p-viewport::-webkit-scrollbar-thumb { background: #3d3d48; border-radius: 4px; }
+.p-viewport::-webkit-scrollbar-track { background: transparent; }
+.player-device.p-scrollable { box-shadow: 0 30px 90px #000, 0 0 0 1px #ffffff14; }
+
+/* ---------- 画布（Figma 式页面/画板总览） ---------- */
+.canvas-wrap { display: flex; flex-direction: column; height: calc(100vh - 150px); min-height: 480px; }
+.canvas-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.canvas-toolbar select { height: 32px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); padding: 0 10px; font-size: 13px; outline: none; }
+.canvas-toolbar .count { font-size: 12px; color: var(--muted); }
+.canvas-toolbar .canvas-zoom { font-size: 12px; color: var(--muted); font-family: Consolas, monospace; min-width: 46px; text-align: center; }
+.canvas-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background-color: #0b0b10; background-image: radial-gradient(circle, #ffffff0d 1px, transparent 1px); background-size: 22px 22px; cursor: grab; }
+.canvas-viewport.dragging { cursor: grabbing; }
+.canvas-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.cv-page { position: absolute; left: 0; top: 0; }
+.cv-page-head { position: absolute; left: 0; top: 0; height: 24px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cfd0da; white-space: nowrap; }
+.cv-page-head b { font-size: 13px; }
+.cv-page-head span { color: var(--muted); font-size: 11px; }
+.cv-page-body { position: absolute; left: 0; }
+.cv-frame { position: absolute; }
+.cv-label { position: absolute; left: 0; bottom: 100%; padding-bottom: 5px; font-size: 11px; white-space: nowrap; color: #c9cbd6; display: flex; gap: 6px; align-items: baseline; }
+.cv-label b { font-weight: 600; }
+.cv-label span { color: var(--muted); font-size: 10px; }
+.cv-frame-body { position: relative; overflow: hidden; background: #15151a; box-shadow: 0 0 0 1px #ffffff1a; border-radius: 2px; cursor: pointer; }
+.cv-frame-body, .cv-frame-body * { pointer-events: none; }
+.cv-frame-body iframe { display: block; border: 0; pointer-events: none; }
+.cv-frame-body img { display: block; width: 100%; height: 100%; }
+.cv-frame:hover .cv-frame-body { box-shadow: 0 0 0 2px #8b5cf6, 0 8px 30px #000a; }
+.cv-empty { color: var(--muted); font-size: 13px; padding: 24px; }
+.canvas-hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); font-size: 11.5px; color: #8b8b96; background: #14141acc; border: 1px solid #ffffff14; border-radius: 999px; padding: 5px 12px; pointer-events: none; white-space: nowrap; z-index: 5; }
+
+/* 播放视口不显示原生滚动条，避免占用画面宽度 */
+.p-viewport { scrollbar-width: none; -ms-overflow-style: none; }
+.p-viewport::-webkit-scrollbar { width: 0; height: 0; }

@@ -41,10 +41,57 @@ function guessGroup(size, embedded) {
   return 'desktop';
 }
 
+/* ---------- 原型交互（播放模式用） ---------- */
+function extractPrototype(doc) {
+  const interactions = {};
+  let total = 0;
+  const targets = new Set();
+  for (const n of (doc.msg && doc.msg.nodeChanges) || []) {
+    const list = [];
+    for (const it of n.prototypeInteractions || []) {
+      if (it.isDeleted) continue;
+      const event = (it.event && it.event.interactionType) || 'ON_CLICK';
+      for (const a of it.actions || []) {
+        const t = a.transitionNodeID;
+        if (!t || t.sessionID == null || t.localID == null) continue;
+        const target = t.sessionID + ':' + t.localID;
+        list.push({
+          event: event,
+          nav: a.navigationType || 'NAVIGATE',
+          target: target,
+          transition: a.transitionType || 'INSTANT',
+          easing: a.easingType || '',
+          duration: Number(a.transitionDuration) || 0
+        });
+        targets.add(target);
+      }
+    }
+    if (list.length) {
+      interactions[gk(n.guid)] = list;
+      total += list.length;
+    }
+  }
+  const changes = (doc.msg && doc.msg.nodeChanges) || [];
+  const starts = changes.filter(n => n.prototypeStartingPoint).map(n => ({
+    id: gk(n.guid),
+    name: n.name,
+    flow: (n.prototypeStartingPoint && n.prototypeStartingPoint.name) || ''
+  }));
+  const devNode = changes.find(n => n.prototypeDevice && n.prototypeDevice.type);
+  return {
+    interactions: interactions,
+    total: total,
+    targets: Array.from(targets),
+    starts: starts,
+    device: devNode ? devNode.prototypeDevice : null
+  };
+}
+
 /* ---------- 主体 ---------- */
 function analyze(doc) {
   const nodes = doc.ordered;
   const childrenOf = n => core.childrenOf(doc, n);
+  const prototype = extractPrototype(doc);
 
   /* ===== 1. 设计标准 ===== */
   const namedColors = new Map();   /* 名称 → Set(色值) */
@@ -311,10 +358,12 @@ function analyze(doc) {
     colors: colorUse.size,
     textStyles: typeMap.size,
     variables: variables.length,
+    prototypeInteractions: prototype.total,
+    prototypeFlows: prototype.starts.length,
     hasThumbnail: !!doc.thumbnail
   };
 
-  return { info, tokens, components, componentFolders, pages, assets };
+  return { info, tokens, components, componentFolders, pages, assets, prototype };
 }
 
 /* ---------- 导出 Markdown ---------- */

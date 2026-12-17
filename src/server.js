@@ -143,6 +143,7 @@ function buildPayload(job) {
     componentFolders: a.componentFolders,
     pages: a.pages,
     assets: a.assets,
+    prototype: a.prototype || null,
     tree: compactTree(doc),
     thumbUrl: doc.thumbnail ? '/api/job/' + job.id + '/thumbnail' : null,
     outputDir: job.exportDir || path.join(ARGS.outDir, safeName(job.name) + '_解析'),

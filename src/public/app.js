@@ -14,6 +14,7 @@ const state = {
   layer: { open: new Set(), sel: null, q: '' },
   modal: { type: null, id: null, zoom: 1, fit: 1, src: '', title: '' },
   edit: { frameId: null, zoom: 1, overrides: {}, selected: null, history: [], redo: [] },
+  player: { open: false, frameId: null, stack: [], scale: 1, lastW: 0, lastH: 0 },
   parentMap: null,
   nodeMap: null,
   frameIndex: null,
@@ -26,9 +27,9 @@ const fmtBytes = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) 
 const jobBase = () => '/api/job/' + state.data.id;
 const LOCAL = window.FigStudioLocal || null;
 const imageUrl = hash => (LOCAL ? LOCAL.imageUrl(hash) : jobBase() + '/image/' + hash);
-const previewSrc = (id, zoom, hl) => (LOCAL ? LOCAL.previewUrl(id, zoom, hl)
+const previewSrc = (id, zoom, hl) => (LOCAL ? ''
   : jobBase() + '/preview?frame=' + id + '&zoom=' + zoom + (hl ? '&hl=' + encodeURIComponent(hl) : ''));
-const symbolSrc = (id, zoom) => (LOCAL ? LOCAL.symbolUrl(id, zoom)
+const symbolSrc = (id, zoom) => (LOCAL ? ''
   : jobBase() + '/symbol?id=' + encodeURIComponent(id) + '&zoom=' + zoom);
 const imgUrl = imageUrl;
 
@@ -148,6 +149,7 @@ function bindEvents() {
     } catch (e) { toast('打开失败', true); }
   });
   $('#btnNew').addEventListener('click', resetAll);
+  $('#btnPlay').addEventListener('click', () => startPlayer());
 
   /* 弹窗 */
   $('#modalClose').addEventListener('click', closeModal);
@@ -158,24 +160,52 @@ function bindEvents() {
     m.hq = !m.hq;
     if (m.hq) renderModalHq(); else renderModalFrame();
   });
+  $('#modalPlay').addEventListener('click', () => {
+    if (state.modal.type !== 'frame') return;
+    const id = state.modal.id;
+    closeModal();
+    startPlayer({ frameId: id });
+  });
   $('#modalZoomOut').addEventListener('click', () => setModalZoom(state.modal.zoom / 1.25));
   $('#modalOpenNew').addEventListener('click', () => {
     if (state.modal.src) window.open(state.modal.src, '_blank');
   });
   $('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
   document.addEventListener('keydown', e => {
+    if (state.player.open) {
+      if (e.key === 'Escape') { closePlayer(); return; }
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); playerNext(); return; }
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); playerPrev(); return; }
+      if (e.key === 'Backspace') { e.preventDefault(); playerBack(); return; }
+      return;
+    }
     if (e.key === 'Escape') {
       if (!$('#modal').classList.contains('hidden')) closeModal();
     }
   });
 
-  /* 编辑器：iframe 里点中元素后发消息过来 */
+  /* 编辑器 / 播放器：iframe 里点中元素后发消息过来 */
   window.addEventListener('message', e => {
     const d = e.data || {};
+    if (state.player.open) {
+      const pfr = document.getElementById('playerFrame');
+      if (pfr && e.source === pfr.contentWindow) {
+        if (d.type === 'fig-edit:select') { playerOnNodeClick(d.id); return; }
+        if (d.type === 'fig-play:bg') { playerOnBgClick(); return; }
+      }
+    }
     if (d.type !== 'fig-edit:select') return;
     const fr = document.getElementById('editFrame');
     if (!fr || e.source !== fr.contentWindow) return;
     selectEditNode(d.id);
+  });
+
+  /* 播放器窗口大小变化时重新适配 */
+  let playerResizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (!state.player.open) return;
+    if (playerResizeTimer) clearTimeout(playerResizeTimer);
+    playerResizeTimer = setTimeout(() => { if (state.player.open) playerShow(state.player.frameId, 0); }, 220);
   });
 
   /* 内容区事件委托 */
@@ -254,6 +284,8 @@ function onParsed(data) {
   state.comp = { folder: 'all', q: '' };
   state.layer = { open: new Set(), sel: null, q: '' };
   state.edit = { frameId: null, zoom: 1, overrides: {}, selected: null, history: [], redo: [] };
+  if (state.player && state.player.open) closePlayer();
+  state.player = { open: false, frameId: null, stack: [], scale: 1, lastW: 0, lastH: 0 };
   buildIndexes();
   if (!LOCAL && !/^#job=[0-9a-f]+/.test(location.hash || '')) history.replaceState(null, '', '#job=' + data.id);
   const i = data.info;
@@ -261,6 +293,7 @@ function onParsed(data) {
   $('#fileChip').innerHTML = '<span class="dot"></span><b>' + esc(i.fileName) + '.fig</b><span>' + i.nodes + ' 节点</span>';
   $('#btnExport').disabled = false;
   $('#btnNew').classList.remove('hidden');
+  $('#btnPlay').classList.remove('hidden');
   $('#outDirText').textContent = data.outputDir || state.outputDir;
   updateNavCounts();
   setTab('overview');
@@ -275,12 +308,14 @@ function onParsed(data) {
 
 function resetAll() {
   if (LOCAL) LOCAL.reset();
+  if (state.player && state.player.open) closePlayer();
   state.data = null;
   state.parentMap = null; state.nodeMap = null; state.frameIndex = null;
   state.assetsFilter = 'all';
   $('#fileChip').classList.add('hidden');
   $('#btnExport').disabled = true;
   $('#btnNew').classList.add('hidden');
+  $('#btnPlay').classList.add('hidden');
   $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === 'overview'));
   $$('.nav-count').forEach(e => e.textContent = '');
   const c = $('#content');
@@ -1038,6 +1073,7 @@ function openImageModal(a) {
   $('#modalTitle').innerHTML = '图片 <span>' + a.w + '×' + a.h + ' · ' + fmtBytes(a.bytes) + ' · ' + (a.uses ? '被引用 ' + a.uses + ' 次' : '未引用') + '</span>';
   $('#modalBody').innerHTML = '<img src="' + imgUrl(a.hash) + '" style="max-width:100%;max-height:100%">';
   $('#modalZoomLabel').textContent = '100%';
+  updateModalHqButton();
   $('#modal').classList.remove('hidden');
 }
 function setModalZoom(z) {
@@ -1051,6 +1087,7 @@ function closeModal() {
   $('#modal').classList.add('hidden');
   $('#modalBody').innerHTML = '';
   state.modal = { type: null, id: null, zoom: 1, fit: 1, src: '', title: '', hq: false };
+  updateModalHqButton();
 }
 
 /* ---------------- 工具 ---------------- */
@@ -1410,10 +1447,13 @@ function initDesktopShell() {
 /* ---------------- OpenPencil 高保真渲染（桌面版） ---------------- */
 function updateModalHqButton() {
   const btn = document.getElementById('modalHq');
-  if (!btn) return;
-  const show = state.modal && state.modal.type === 'frame' && !LOCAL && state.opAvailable;
-  btn.classList.toggle('hidden', !show);
-  btn.textContent = state.modal && state.modal.hq ? '近似渲染' : '高保真';
+  if (btn) {
+    const show = state.modal && state.modal.type === 'frame' && !LOCAL && state.opAvailable;
+    btn.classList.toggle('hidden', !show);
+    btn.textContent = state.modal && state.modal.hq ? '近似渲染' : '高保真';
+  }
+  const playBtn = document.getElementById('modalPlay');
+  if (playBtn) playBtn.classList.toggle('hidden', !(state.modal && state.modal.type === 'frame'));
 }
 function renderModalHq() {
   const m = state.modal;
@@ -1436,4 +1476,199 @@ function renderModalHq() {
   }
   $('#modalZoomLabel').textContent = Math.round(m.zoom * 100) + '%';
   updateModalHqButton();
+}
+
+
+/* ================= 原型播放（类似 Adobe XD 的预览/播放） ================= */
+function playerFrameList() {
+  const out = [];
+  if (!state.data) return out;
+  for (const pg of state.data.pages) {
+    for (const f of pg.frames) if (f.kind === 'render' || f.kind === 'image') out.push(Object.assign({ page: pg.name }, f));
+  }
+  return out;
+}
+
+function playerStartFrame(opts) {
+  const list = playerFrameList();
+  if (!list.length) return null;
+  const ids = new Set(list.map(f => f.id));
+  const proto = state.data.prototype || {};
+  const starts = (proto.starts || []).map(s => s.id).filter(id => ids.has(id));
+  if (opts && opts.frameId && ids.has(opts.frameId)) return opts.frameId;
+  if (starts.length) return starts[0];
+  if (state.edit.frameId && ids.has(state.edit.frameId)) return state.edit.frameId;
+  return list[0].id;
+}
+
+function startPlayer(opts) {
+  if (!state.data) return;
+  const fid = playerStartFrame(opts);
+  if (!fid) return toast('没有可播放的画板', true);
+  if (!$('#modal').classList.contains('hidden')) closeModal();
+  state.player.open = true;
+  state.player.frameId = fid;
+  state.player.stack = [];
+  ensurePlayerDom();
+  $('#player').classList.remove('hidden');
+  document.body.classList.add('player-open');
+  playerShow(fid, 0);
+}
+
+function ensurePlayerDom() {
+  if (document.getElementById('player')) return;
+  const div = document.createElement('div');
+  div.id = 'player';
+  div.className = 'player hidden';
+  div.innerHTML =
+    '<div class="player-bar">' +
+      '<button class="btn tiny ghost" id="playerExit">✕ 退出</button>' +
+      '<div class="player-title" id="playerTitle"></div>' +
+      '<span class="grow"></span>' +
+      '<button class="btn tiny ghost" id="playerPrev">← 上一张</button>' +
+      '<button class="btn tiny ghost" id="playerNext">下一张 →</button>' +
+      '<button class="btn tiny ghost" id="playerRestart">↺ 重播</button>' +
+      '<span class="player-count" id="playerCount"></span>' +
+    '</div>' +
+    '<div class="player-stage"><div class="player-device" id="playerDevice"><iframe id="playerFrame" scrolling="no"></iframe></div>' +
+    '<div class="player-hint" id="playerHint"></div></div>';
+  document.body.appendChild(div);
+  div.querySelector('#playerExit').addEventListener('click', closePlayer);
+  div.querySelector('#playerPrev').addEventListener('click', playerPrev);
+  div.querySelector('#playerNext').addEventListener('click', playerNext);
+  div.querySelector('#playerRestart').addEventListener('click', () => {
+    const id = playerStartFrame();
+    if (id) { state.player.stack = []; playerShow(id, 0); }
+  });
+}
+
+function transitionKind(t) {
+  if (!t || t === 'INSTANT') return 'none';
+  if (/SLIDE|MOVE|PUSH/.test(t)) return 'slide';
+  return 'fade';
+}
+
+function playerShow(frameId, transition) {
+  const info = state.frameIndex.get(frameId);
+  const cur = info && info.frame;
+  if (!cur) return;
+  state.player.frameId = frameId;
+  const p = document.getElementById('player');
+  const stage = p.querySelector('.player-stage');
+  const device = document.getElementById('playerDevice');
+  const availW = Math.max(200, (stage.clientWidth || window.innerWidth) - 48);
+  const availH = Math.max(200, (stage.clientHeight || window.innerHeight - 120) - 24);
+  const scale = Math.max(0.05, Math.min(1.5, Math.min(availW / Math.max(1, cur.w), availH / Math.max(1, cur.h))));
+  state.player.scale = scale;
+  const fr = document.getElementById('playerFrame');
+  fr.style.width = Math.round(cur.w * scale) + 'px';
+  fr.style.height = Math.round(cur.h * scale) + 'px';
+  fr.onload = () => setTimeout(() => playerSendHotspots(frameId), 70);
+  if (LOCAL) {
+    fr.removeAttribute('src');
+    fr.srcdoc = LOCAL.previewHtml(frameId, scale, null, true);
+  } else {
+    fr.removeAttribute('srcdoc');
+    fr.src = jobBase() + '/preview?frame=' + encodeURIComponent(frameId) + '&zoom=' + scale + '&edit=1&play=1';
+  }
+  document.getElementById('playerTitle').textContent = (info.page ? info.page + ' / ' : '') + normFrameName(cur.name) + '  ' + cur.w + '×' + cur.h;
+  const list = playerFrameList();
+  const idx = list.findIndex(f => f.id === frameId);
+  document.getElementById('playerCount').textContent = idx >= 0 ? (idx + 1) + ' / ' + list.length : '';
+  const proto = state.data.prototype || {};
+  document.getElementById('playerHint').textContent = proto.total
+    ? '点击高亮热区跳转 · ← → 切换画板 · Backspace 返回上一屏 · Esc 退出'
+    : '点击画面或按 → 下一张 · ← 上一张 · Esc 退出';
+  if (transition && transition !== 'none') {
+    device.classList.remove('trans-in', 'slide');
+    void device.offsetWidth;
+    device.classList.add('trans-in');
+    if (transition === 'slide') device.classList.add('slide');
+  } else {
+    device.classList.remove('trans-in', 'slide');
+  }
+}
+
+function interactiveDescendants(frameId) {
+  const proto = state.data.prototype || {};
+  const map = proto.interactions || {};
+  const out = [];
+  for (const id of Object.keys(map)) {
+    let cur = state.nodeMap.get(id);
+    let ok = id === frameId;
+    let guard = 0;
+    while (!ok && cur && guard++ < 100) {
+      const p = state.parentMap.get(cur.id);
+      if (p && p.id === frameId) { ok = true; break; }
+      cur = p;
+    }
+    if (ok) out.push(id);
+  }
+  return out;
+}
+
+function playerSendHotspots(frameId) {
+  const fr = document.getElementById('playerFrame');
+  if (!fr || !fr.contentWindow) return;
+  try { fr.contentWindow.postMessage({ type: 'fig-play:hotspots', ids: interactiveDescendants(frameId) }, '*'); } catch (e) { /* ignore */ }
+}
+
+function playerOnNodeClick(id) {
+  const proto = state.data.prototype || {};
+  const map = proto.interactions || {};
+  let cur = state.nodeMap.get(id) || { id: id };
+  let acts = null;
+  let guard = 0;
+  while (cur && guard++ < 100) {
+    if (map[cur.id]) { acts = map[cur.id]; break; }
+    cur = state.parentMap.get(cur.id);
+  }
+  if (acts && acts.length) {
+    const a = acts[0];
+    if (a.nav === 'BACK' || a.nav === 'CLOSE_OVERLAY') return playerBack();
+    if (a.target && state.frameIndex.has(a.target)) {
+      state.player.stack.push(state.player.frameId);
+      playerShow(a.target, transitionKind(a.transition));
+      return;
+    }
+    return;
+  }
+  /* 没有原型交互的文件：点击任意元素也能翻页，当幻灯片看 */
+  if (!proto.total) playerNext();
+}
+
+function playerOnBgClick() {
+  const proto = state.data.prototype || {};
+  if (!proto.total) playerNext();
+}
+
+function playerNext() {
+  const list = playerFrameList();
+  if (!list.length) return;
+  const idx = list.findIndex(f => f.id === state.player.frameId);
+  const next = list[(idx + 1 + list.length) % list.length];
+  playerShow(next.id, 'slide');
+}
+
+function playerPrev() {
+  const list = playerFrameList();
+  if (!list.length) return;
+  const idx = list.findIndex(f => f.id === state.player.frameId);
+  const prev = list[(idx - 1 + list.length) % list.length];
+  playerShow(prev.id, 'slide');
+}
+
+function playerBack() {
+  if (!state.player.stack.length) return;
+  const id = state.player.stack.pop();
+  playerShow(id, 'fade');
+}
+
+function closePlayer() {
+  const p = document.getElementById('player');
+  if (p) p.classList.add('hidden');
+  const fr = document.getElementById('playerFrame');
+  if (fr) { try { fr.contentWindow.postMessage({ type: 'fig-play:stop' }, '*'); } catch (e) { } fr.removeAttribute('srcdoc'); fr.src = 'about:blank'; }
+  state.player.open = false;
+  document.body.classList.remove('player-open');
 }

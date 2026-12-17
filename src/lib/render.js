@@ -45,10 +45,12 @@ function cssColor(c, a) { return core.cssColor(c, a); }
 
 function fontStack(fontName) {
   const family = (fontName && fontName.family) || '';
-  if (!family) return '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+  if (!family) return "'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  const safe = family.replace(/['"]/g, '');
   const mapped = FONT_MAP[family];
-  if (mapped) return '"' + family + '", ' + mapped;
-  return '"' + family + '", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+  /* 注意：结果会写进 style="..." 属性里，必须用单引号，否则双引号会提前闭合属性、丢掉后面所有文字样式 */
+  const stack = mapped ? "'" + safe + "', " + mapped : "'" + safe + "', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  return stack.replace(/"/g, "'");
 }
 const WEIGHTS = [
   [/thin|hairline/i, 100], [/extra ?light|ultra ?light/i, 200], [/light/i, 300],
@@ -181,8 +183,12 @@ function nodeStyle(node, ctx, isText, opt) {
   st.push('top:0');
   const w = node.size ? Math.max(0, node.size.x) : 0;
   const h = node.size ? Math.max(0, node.size.y) : 0;
-  if (!isText || w) st.push('width:' + n3(w) + 'px');
-  if (!isText || h) st.push('height:' + n3(h) + 'px');
+  /* 文本自动尺寸：WIDTH_AND_HEIGHT 不约束宽高；HEIGHT 只约束宽度、高度随内容 */
+  const textAuto = isText ? node.textAutoResize : null;
+  const skipW = textAuto === 'WIDTH_AND_HEIGHT';
+  const skipH = textAuto === 'WIDTH_AND_HEIGHT' || textAuto === 'HEIGHT';
+  if (!skipW && (!isText || w)) st.push('width:' + n3(w) + 'px');
+  if (!skipH && (!isText || h)) st.push('height:' + n3(h) + 'px');
   const t = node.transform || IDENT;
   if (t.m00 !== 1 || t.m01 !== 0 || t.m02 !== 0 || t.m10 !== 0 || t.m11 !== 1 || t.m12 !== 0) {
     st.push('transform:matrix(' + [t.m00, t.m10, t.m01, t.m11, t.m02, t.m12].map(n3).join(',') + ')');
@@ -248,10 +254,21 @@ function renderText(node, ctx) {
   else if (node.textCase === 'TITLE') st.push('text-transform:capitalize');
   if (node.textDecoration === 'UNDERLINE') st.push('text-decoration:underline');
   else if (node.textDecoration === 'STRIKETHROUGH') st.push('text-decoration:line-through');
-  st.push('white-space:pre-wrap');
+  /* 文本换行策略：
+     - WIDTH_AND_HEIGHT：宽度自适应，不折行
+     - 单行文本（没有显式换行、盒子高度约一行）：不折行，避免后备字体略宽导致意外折行 + 行高重叠
+     - 其余：按固定宽度折行（保留显式换行） */
+  const explicitLines = (node.textData && Array.isArray(node.textData.lines) && node.textData.lines.length) || (chars.split('\n').length);
+  const boxH = node.size ? node.size.y : 0;
+  const singleLine = explicitLines <= 1 && (!boxH || boxH <= lh * 1.6 + 2);
+  if (node.textAutoResize === 'WIDTH_AND_HEIGHT' || singleLine) {
+    st.push('white-space:pre');
+  } else {
+    st.push('white-space:pre-wrap');
+    st.push('overflow-wrap:break-word');
+  }
   st.push('overflow:visible');
-  st.push('word-break:break-word');
-  const html = esc(chars).replace(/\n/g, '<br>');
+  const html = esc(chars);
   return '<div class="fn" data-id="' + ctx.id + '" style="' + st.join(';') + '">' + html + '</div>';
 }
 
@@ -303,7 +320,7 @@ function applyOverride(node, ov) {
   const fields = ['fillPaints', 'strokePaints', 'strokeWeight', 'strokeAlign', 'strokeJoin', 'size', 'transform',
     'visible', 'opacity', 'cornerRadius', 'rectangleCornerRadii', 'effects', 'fontSize', 'fontName', 'lineHeight',
     'letterSpacing', 'textAlignHorizontal', 'textAlignVertical', 'textCase', 'textDecoration', 'imageScaleMode',
-    'characters', 'textData', 'blendMode'];
+    'characters', 'textData', 'blendMode', 'textAutoResize', 'styleIdForFill', 'styleIdForStroke', 'styleIdForText'];
   for (const k of fields) if (ov[k] !== undefined) merged[k] = ov[k];
   if (ov.textData && ov.textData.characters != null) {
     merged.textData = ov.textData;
@@ -318,19 +335,51 @@ function createRenderer(doc, opts) {
   const nodeById = doc.byId;
   const stats = { elements: 0 };
 
+  /* 解析共享样式引用（styleIdForFill / Stroke / Text）：
+     .fig 里颜色样式是 styleType=FILL 的节点，节点/实例覆盖用 assetRef.key 引用它们 */
+  function withStyles(node) {
+    if (!node) return node;
+    const needFill = node.styleIdForFill, needStroke = node.styleIdForStroke, needText = node.styleIdForText;
+    if (!needFill && !needStroke && !needText) return node;
+    const out = Object.assign({}, node);
+    if (needFill) {
+      const st = core.styleNodeOf(doc, needFill);
+      if (st && st.fillPaints && st.fillPaints.length) out.fillPaints = st.fillPaints;
+    }
+    if (needStroke) {
+      const st = core.styleNodeOf(doc, needStroke);
+      if (st) {
+        if (st.strokePaints && st.strokePaints.length) out.strokePaints = st.strokePaints;
+        if (st.strokeWeight != null) out.strokeWeight = st.strokeWeight;
+        if (st.strokeAlign != null) out.strokeAlign = st.strokeAlign;
+      }
+    }
+    if (needText) {
+      const st = core.styleNodeOf(doc, needText);
+      if (st) {
+        for (const k of ['fontName', 'fontSize', 'lineHeight', 'letterSpacing', 'textCase', 'textDecoration', 'textAlignHorizontal', 'textAlignVertical']) {
+          if (st[k] !== undefined && out[k] === undefined) out[k] = st[k];
+        }
+      }
+    }
+    return out;
+  }
+
   function keyOf(node) {
     return node.overrideKey ? core.gk(node.overrideKey) : core.gk(node.guid);
   }
 
   /* 覆盖层查找：layers 从外到内，外层实例的覆盖优先于内层组件默认值 */
   function lookupOverride(layers, path) {
+    /* 同一路径可能有多层覆盖（外层实例 + 内层实例），逐层合并、内层优先 */
+    let merged = null;
     for (const layer of layers) {
       const rel = path.slice(layer.base.length);
       if (rel.length < 1) continue;
       const ov = layer.map.get(rel.join('>'));
-      if (ov) return ov;
+      if (ov) merged = merged ? Object.assign({}, merged, ov) : Object.assign({}, ov);
     }
-    return null;
+    return merged;
   }
 
   function childCtx(ctx, node) {
@@ -364,7 +413,7 @@ function createRenderer(doc, opts) {
   function renderInstance(inst, ctx) {
     const sd = inst.symbolData;
     if (!sd || !sd.symbolID) return '';
-    const sym = nodeById.get(core.gk(sd.symbolID));
+    const sym = withStyles(nodeById.get(core.gk(sd.symbolID)));
     if (!sym) return '';
     const symId = core.gk(sym.guid);
     if (ctx.symbolStack.indexOf(symId) >= 0) return '';
@@ -397,25 +446,49 @@ function createRenderer(doc, opts) {
     let body = '';
     const symGeom = (sym.fillGeometry && sym.fillGeometry.length) || (sym.strokeGeometry && sym.strokeGeometry.length) ||
       (sym.vectorData && sym.vectorData.vectorNetworkBlob != null);
-    if (symGeom) body += svgPaths(sym, symCtx);
+    /* 组件根自身的背景/几何按实例尺寸缩放 */
+    const symStyle = nodeStyle(Object.assign({}, sym, { transform: IDENT }), symCtx, false)
+      .replace(/^position:absolute;left:0;top:0;/, '');
+    const scaled = Math.abs(sx - 1) > 1e-6 || Math.abs(sy - 1) > 1e-6;
+    body += '<div class="fn" style="position:absolute;left:0;top:0;width:' + n3(sw) + 'px;height:' + n3(sh) + 'px;' +
+      (scaled ? 'transform:scale(' + n3(sx) + ',' + n3(sy) + ');transform-origin:0 0;' : '') + symStyle +
+      (symGeom && clipFor(sym, symCtx) ? ';overflow:hidden' : '') + '">' + (symGeom ? svgPaths(sym, symCtx) : '') + '</div>';
     for (const child of core.childrenOf(doc, sym)) {
-      const cctx = childCtx(symCtx, child);
+      /* 实例被改过尺寸时，子节点按 constraints 调整（STRETCH 拉伸、CENTER 居中、SCALE 缩放）；
+         文字不会被整体横向拉长 */
+      const adjusted = adjustChild(child, iw, ih, sw, sh);
+      const cctx = childCtx(symCtx, adjusted);
       body += renderNode(cctx.safe, cctx);
     }
 
-    const symStyle = nodeStyle(Object.assign({}, sym, { transform: IDENT }), symCtx, false)
-      .replace(/^position:absolute;left:0;top:0;/, '');
-    const inner = '<div class="fn" style="position:absolute;left:0;top:0;width:' + n3(sw) + 'px;height:' + n3(sh) +
-      'px;transform:scale(' + n3(sx) + ',' + n3(sy) + ');transform-origin:0 0;' + symStyle +
-      (clipFor(sym, symCtx) ? ';overflow:hidden' : '') + '">' + body + '</div>';
+    return '<div class="fn" data-id="' + ctx.id + '" style="' + st + ';overflow:hidden">' + body + '</div>';
+  }
 
-    return '<div class="fn" data-id="' + ctx.id + '" style="' + st + ';overflow:hidden">' + inner + '</div>';
+  function adjustChild(child, iw, ih, sw, sh) {
+    const tx = child.transform || IDENT;
+    const sx = sw ? iw / sw : 1, sy = sh ? ih / sh : 1;
+    const dx = iw - sw, dy = ih - sh;
+    const w = child.size ? child.size.x : 0, h = child.size ? child.size.y : 0;
+    const hc = child.horizontalConstraint || 'LEFT';
+    const vc = child.verticalConstraint || 'TOP';
+    let x = tx.m02, y = tx.m12, nw = w, nh = h;
+    let m00 = tx.m00, m01 = tx.m01, m10 = tx.m10, m11 = tx.m11;
+    if (hc === 'STRETCH' || hc === 'LEFT_RIGHT') nw = Math.max(0, w + dx);
+    else if (hc === 'RIGHT') x += dx;
+    else if (hc === 'CENTER') x += dx / 2;
+    else if (hc === 'SCALE') { x *= sx; nw = Math.max(0, w * sx); m00 *= sx; m01 *= sx; }
+    if (vc === 'STRETCH' || vc === 'TOP_BOTTOM') nh = Math.max(0, h + dy);
+    else if (vc === 'BOTTOM') y += dy;
+    else if (vc === 'CENTER') y += dy / 2;
+    else if (vc === 'SCALE') { y *= sy; nh = Math.max(0, h * sy); m10 *= sy; m11 *= sy; }
+    if (x === tx.m02 && y === tx.m12 && nw === w && nh === h && m00 === tx.m00 && m01 === tx.m01 && m10 === tx.m10 && m11 === tx.m11) return child;
+    return Object.assign({}, child, { size: { x: nw, y: nh }, transform: { m00, m01, m02: x, m10, m11, m12: y } });
   }
 
   function renderNode(node, ctx) {
     if (!node) return '';
     if (ctx.depth > 26) return '';
-    const merged = ctx.safe || node;
+    const merged = withStyles(ctx.safe || node);
     if (merged.visible === false) return '';
     if (merged.opacity === 0) return '';
     const type = merged.type;
@@ -472,7 +545,8 @@ function createRenderer(doc, opts) {
       return { html: body, width: node.size ? node.size.x : 0, height: node.size ? node.size.y : 0 };
     },
     /** 组件定义单独渲染（组件库预览用） */
-    renderSymbolAsArtboard(sym) {
+    renderSymbolAsArtboard(symIn) {
+      const sym = withStyles(symIn);
       const w = sym.size ? sym.size.x : 0, h = sym.size ? sym.size.y : 0;
       const ctx = nodeCtx({ imgUrl }, Object.assign({}, sym, { transform: IDENT }));
       let body = '';
@@ -505,6 +579,12 @@ const PAGE_CSS = `
   body.fig-editing .fn{pointer-events:auto;cursor:crosshair}
   .fn.fig-sel{outline:2px solid #6ea8ff!important;outline-offset:0;box-shadow:0 0 0 4px rgba(110,168,255,.35)!important;z-index:99998}
   body.fig-editing .fn:hover{outline:1px dashed rgba(110,168,255,.7);outline-offset:0}
+  /* 播放模式：只有原型热区可点、悬停高亮 */
+  body.fig-playing .fn{cursor:default}
+  body.fig-playing .fn:hover{outline:none!important;box-shadow:none!important}
+  body.fig-playing .fn.hot{cursor:pointer}
+  body.fig-playing .fn.hot:hover{outline:2px solid #6ea8ff!important;outline-offset:0;box-shadow:0 0 0 4px rgba(110,168,255,.35)!important;z-index:99998}
+  body.fig-playing .fn.fig-sel{outline:none!important;box-shadow:none!important}
 `;
 
 const IFRAME_SCRIPT = `
@@ -600,7 +680,11 @@ const EDIT_SCRIPT = `
     };
     document.addEventListener('click', function (e) {
       var el = e.target && e.target.closest ? e.target.closest('.fn[data-id]') : null;
-      if (!el) return;
+      if (!el) {
+        /* 点在空白处：播放模式下可用于翻页 */
+        parent.postMessage({ type: 'fig-play:bg' }, '*');
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       parent.postMessage({ type: 'fig-edit:select', id: el.dataset.id }, '*');
@@ -608,6 +692,16 @@ const EDIT_SCRIPT = `
     window.addEventListener('message', function (e) {
       var d = e.data || {};
       if (d.type === 'fig-edit:apply') window.__figApplyOverrides(d.overrides, d.selected);
+      if (d.type === 'fig-play:hotspots') {
+        document.body.classList.add('fig-playing');
+        document.querySelectorAll('.fn.hot').forEach(function (x) { x.classList.remove('hot'); });
+        var set = {};
+        (d.ids || []).forEach(function (id) { set[id] = 1; });
+        document.querySelectorAll('.fn[data-id]').forEach(function (x) {
+          if (set[x.dataset.id]) x.classList.add('hot');
+        });
+      }
+      if (d.type === 'fig-play:stop') document.body.classList.remove('fig-playing');
     });
     document.body.classList.add('fig-editing');
   })();

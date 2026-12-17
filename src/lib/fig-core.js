@@ -216,6 +216,21 @@ function absoluteOf(doc, node) {
   return m;
 }
 
+/* 共享样式节点：nodeChange 里 styleType=FILL/STROKE/TEXT 且带 key 的节点，
+   其它节点/覆盖项通过 styleIdForFill.assetRef.key 引用它 */
+function styleNodeOf(doc, ref) {
+  const key = ref && (ref.key || (ref.assetRef && ref.assetRef.key));
+  if (!key) return null;
+  if (!doc._styleMap) {
+    const map = new Map();
+    for (const n of (doc.msg && doc.msg.nodeChanges) || []) {
+      if (n.key && n.styleType) map.set(n.key, n);
+    }
+    doc._styleMap = map;
+  }
+  return doc._styleMap.get(key) || null;
+}
+
 module.exports = {
   decodeBuffer,
   decodeFile,
@@ -224,6 +239,7 @@ module.exports = {
   firstVisiblePaint,
   imagePaintOf,
   absoluteOf,
+  styleNodeOf,
   detectImage,
   hashHex,
   hex,

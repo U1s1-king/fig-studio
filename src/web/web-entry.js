@@ -83,6 +83,7 @@ function buildPayload(j) {
     componentFolders: a.componentFolders,
     pages: a.pages,
     assets: a.assets,
+    prototype: a.prototype || null,
     tree: compactTree(doc),
     thumbUrl: doc.thumbnail ? blobUrl(doc.thumbnail, 'image/png') : null,
     outputDir: '（在线版）结果只保存在浏览器内存，请用「导出全部」下载 zip',

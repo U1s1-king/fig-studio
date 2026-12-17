@@ -13,6 +13,7 @@
 - **图片资源**：全部内嵌图片的尺寸、体积、引用关系
 - **内置编辑器**：解析后直接在界面里改文字/颜色/字号/圆角/透明度/位置，实时预览，可导出修改后的 HTML 和修改记录
 - **高保真预览（桌面版）**：内置 [OpenPencil](https://openpencil.dev) 的 `.fig` 渲染引擎（Skia / CanvasKit），画板可一键切换「高保真」，按需渲染并可下载 PNG / SVG
+- **原型播放（类似 XD 预览）**：读取 `.fig` 里自带的原型交互（`prototypeInteractions`），全屏播放 —— 点击热区跳转目标画板、带渐变/滑动过渡、Backspace 返回上一屏、← → 切换画板、Esc 退出；没有原型交互的文件自动当幻灯片播放
 - **一键导出**：`提炼.md`、结构化 JSON、节点树、图片、可双击打开的离线 `预览.html`
 
 桌面版全程离线：文件只在本机解析，不上传、不需要 Figma 账号、不联网。在线版只需第一次加载网页，`.fig` 也只在浏览器内存里解析、不上传。
@@ -33,10 +34,10 @@
 - 不打开 Figma，快速看 `.fig` 里有什么（页面 / 画板 / 组件 / 图层 / 图片）
 - 一键提炼设计标准（色板、字体规格、圆角、阴影、描边、变量），可导出 CSS 变量 / JSON / Markdown
 - 给前端、设计验收、AI 编码工具提供结构化数据（`提炼.md`、`outline.txt`、`screens-text.md`、JSON…）
-- 在「近似渲染 / 高保真渲染」之间切换看稿；内置编辑器可以快速改文案 / 样式并导出
+- 在「近似渲染 / 高保真渲染」之间切换看稿；内置编辑器可以快速改文案 / 样式并导出；一键「播放」以原型交互或幻灯片方式预览
 - 桌面版完全离线可用，不需要 Figma 账号
 
-当前版本：**v1.3.0**（见 [Releases](https://github.com/U1s1-king/fig-studio/releases)）。
+当前版本：**v1.4.0**（见 [Releases](https://github.com/U1s1-king/fig-studio/releases)）。
 
 ## 技术栈
 
@@ -413,7 +414,7 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 看 exe 目录下 `.runtime\server.log` 和 `.runtime\launcher.log`；也可以手动把 `http://127.0.0.1:7788/` 粘到浏览器。
 
 **Q：exe 多大？为什么还要解压 `.runtime`？**
-v1.3.0 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：Node 运行时、应用 `app.cjs`、OpenPencil 渲染引擎 + WASM + 字体。首次启动解压到 `.runtime\`（约 130 MB）。不想带运行时可以用源码方式跑 `node src/server.js`。
+v1.4.0 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：Node 运行时、应用 `app.cjs`、OpenPencil 渲染引擎 + WASM + 字体。首次启动解压到 `.runtime\`（约 130 MB）。不想带运行时可以用源码方式跑 `node src/server.js`。
 
 **Q：`.runtime` 能删吗？**
 能。删掉后下次启动会重新解压（几秒）。

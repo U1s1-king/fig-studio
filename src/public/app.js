@@ -1082,9 +1082,23 @@ function renderRaw() {
       '<button class="btn tiny" data-view-file="' + name + '">查看</button>' +
       '<a class="btn tiny ghost" style="text-decoration:none" href="' + (LOCAL ? LOCAL.fileDownloadUrl(name) : jobBase() + '/file?name=' + encodeURIComponent(name)) + '" download="' + name + '">下载</a></div></div>';
   }
-  html += '</div><div id="rawPreview"></div>';
+  html += '</div>';
+  const hf = state.data.handoff || [];
+  if (hf.length) {
+    html += '<div class="section-title"><h2>交付模板</h2><span class="sub">每个页面一份「页面标准」+ 一份可直接复制的实现提示词，用于前端联调 / AI 编码交付（含动效与验收清单）</span></div><div class="raw-grid">';
+    for (const f of hf) {
+      const desc = f.kind === 'index' ? '交付模板索引（所有页面）'
+        : (f.kind === 'prompt' ? '实现提示词 · ' + (f.page || '') + '（含动效/验收清单）'
+          : '页面交付标准 · ' + (f.page || ''));
+      html += '<div class="raw-card"><b>' + esc(f.name) + '</b><span>' + esc(desc) + '</span><div class="row">' +
+        '<button class="btn tiny" data-view-file="' + esc(f.name) + '">查看</button>' +
+        '<a class="btn tiny ghost" style="text-decoration:none" href="' + (LOCAL ? LOCAL.fileDownloadUrl(f.name) : jobBase() + '/file?name=' + encodeURIComponent(f.name)) + '" download="' + esc(f.name) + '">下载</a></div></div>';
+    }
+    html += '</div>';
+  }
+  html += '<div id="rawPreview"></div>';
   html += '<div class="section-title"><h2>输出目录</h2></div><div class="panel dim" style="padding:14px 16px;font-size:12.5px">' +
-    '点右上角“导出全部”会把上面所有数据、全部图片、稿子自带的整页截图、一个可双击打开的 <code>预览.html</code> 一起写到：<br><code>' +
+    '点右上角“导出全部”会把上面所有数据、交付模板、全部图片、稿子自带的整页截图、一个可双击打开的 <code>预览.html</code> 一起写到：<br><code>' +
     esc(state.data.outputDir || state.outputDir) + '</code></div>';
   return html;
 }

@@ -655,6 +655,10 @@ class ShellForm : Form
     static extern IntPtr GetWindowDC(IntPtr hWnd);
     [DllImport("user32.dll")]
     static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+    [DllImport("gdi32.dll")]
+    static extern IntPtr CreateRoundRectRgn(int nLeftRect, int nTopRect, int nRightRect, int nBottomRect, int nWidthEllipse, int nHeightEllipse);
+    [DllImport("user32.dll")]
+    static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
 
     public ShellForm()
     {
@@ -666,9 +670,16 @@ class ShellForm : Form
     {
         base.OnHandleCreated(e);
         ApplyDwmChrome(Handle);
+        ApplyRoundRegion();
     }
 
-    /* Win10/Win11：彻底关闭 DWM 给窗口画的外框（细线/阴影/圆角），实现真正无边框 */
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        ApplyRoundRegion();
+    }
+
+    /* Win11：保留 DWM 圆角/阴影，关闭系统描边；Win10 没有 DWM 圆角，用窗口 Region 做圆角并关闭 NC 渲染 */
     static void ApplyDwmChrome(IntPtr h)
     {
         try
@@ -676,11 +687,33 @@ class ShellForm : Form
             int dark = 1;
             DwmSetWindowAttribute(h, 20, ref dark, sizeof(int)); /* DWMWA_USE_IMMERSIVE_DARK_MODE */
             int none = unchecked((int)0xFFFFFFFE);
-            DwmSetWindowAttribute(h, 34, ref none, sizeof(int)); /* DWMWA_BORDER_COLOR = NONE（Win11） */
-            int noRound = 1;
-            DwmSetWindowAttribute(h, 33, ref noRound, sizeof(int)); /* DWMWA_WINDOW_CORNER_PREFERENCE = DONOTROUND */
-            int ncrp = 1;
-            DwmSetWindowAttribute(h, 2, ref ncrp, sizeof(int)); /* DWMWA_NCRENDERING_POLICY = DISABLED（Win10/11 通用，去掉系统描边与阴影） */
+            DwmSetWindowAttribute(h, 34, ref none, sizeof(int)); /* DWMWA_BORDER_COLOR = NONE */
+            int round = 2;
+            DwmSetWindowAttribute(h, 33, ref round, sizeof(int)); /* DWMWA_WINDOW_CORNER_PREFERENCE = ROUND */
+            if (Environment.OSVersion.Version.Build < 22000)
+            {
+                int ncrp = 1;
+                DwmSetWindowAttribute(h, 2, ref ncrp, sizeof(int)); /* Win10：关掉 DWM 非客户区渲染（否则有 1px 描边） */
+            }
+        }
+        catch { }
+    }
+
+    /* Win10 圆角兜底（Win11 交给 DWM，避免 Region 造成锯齿） */
+    void ApplyRoundRegion()
+    {
+        if (!IsHandleCreated) return;
+        if (Environment.OSVersion.Version.Build >= 22000) return;
+        try
+        {
+            if (WindowState == FormWindowState.Maximized)
+            {
+                SetWindowRgn(Handle, IntPtr.Zero, true);
+                return;
+            }
+            int r = 14;
+            IntPtr rgn = CreateRoundRectRgn(0, 0, Width + 1, Height + 1, r, r);
+            SetWindowRgn(Handle, rgn, true);
         }
         catch { }
     }
@@ -798,8 +831,6 @@ class SplashForm : Form
             DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int));
             int none = unchecked((int)0xFFFFFFFE);
             DwmSetWindowAttribute(Handle, 34, ref none, sizeof(int));
-            int ncrp = 1;
-            DwmSetWindowAttribute(Handle, 2, ref ncrp, sizeof(int));
         }
         catch { }
     }

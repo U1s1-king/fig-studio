@@ -19,6 +19,7 @@ const core = require('../lib/fig-core.js');
 const render = require('../lib/render.js');
 const analyzeLib = require('../lib/analyze.js');
 const fd = require('../lib/fig-decode.js');
+const handoffLib = require('../lib/handoff.js');
 
 const encoder = new TextEncoder();
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.bin': 'application/octet-stream' };
@@ -73,6 +74,7 @@ function compactTree(doc) {
 
 function buildPayload(j) {
   const doc = j.doc, a = j.analysis;
+  if (!j.handoff) j.handoff = handoffLib.buildHandoff(doc, a);
   return {
     id: j.id,
     stage: 'done',
@@ -84,6 +86,7 @@ function buildPayload(j) {
     pages: a.pages,
     assets: a.assets,
     prototype: a.prototype || null,
+    handoff: j.handoff.meta,
     tree: compactTree(doc),
     thumbUrl: doc.thumbnail ? blobUrl(doc.thumbnail, 'image/png') : null,
     outputDir: '（在线版）结果只保存在浏览器内存，请用「导出全部」下载 zip',
@@ -127,6 +130,7 @@ function buildReportMarkdown(j) {
   L.push('| `设计标准.json` `组件.json` `页面.json` `资源.json` | 机器可读 |');
   L.push('| `outline.txt` | 完整节点树（类型/名称/尺寸/绝对坐标/文本） |');
   L.push('| `screens-text.md` | 按页面与画板分组的全部文案 |');
+  L.push('| `交付模板/` | 每个页面的「页面标准 + 页面提示词」前端交付文档（内置模板） |');
   L.push('| `export.json` | 完整文档 JSON（去掉了二进制大字段） |');
   L.push('| `schema.txt` | Kiwi Schema 定义 |');
   L.push('| `images/` | 原样导出的全部图片 |');
@@ -139,6 +143,9 @@ function buildReportMarkdown(j) {
 function textOf(name) {
   if (!job) throw new Error('还没有解析结果');
   const { doc, analysis } = job;
+  if (!job.handoff) job.handoff = handoffLib.buildHandoff(doc, analysis);
+  const hf = job.handoff.files.find(f => f.name === name);
+  if (hf) return hf.content;
   switch (name) {
     case 'report.md': return buildReportMarkdown(job);
     case '提炼.md': return analyzeLib.toMarkdown(doc, analysis);
@@ -286,6 +293,8 @@ function exportZip() {
   put('outline.txt', fd.buildOutline(doc.msg));
   put('screens-text.md', fd.buildScreens(doc.msg));
   put('schema.txt', doc.schemaText);
+  if (!job.handoff) job.handoff = handoffLib.buildHandoff(doc, a);
+  for (const hf of job.handoff.files) put(hf.name, hf.content);
   if (editOverrides && Object.keys(editOverrides).length) {
     put('编辑覆盖.json', JSON.stringify({
       fileName: a.info.fileName,
@@ -321,6 +330,7 @@ function exportZip() {
     '  截图.html     —— 稿子里自带的整页截图（如果有）',
     '  提炼.md       —— 设计标准 / 组件 / 页面 / 资源一页看完',
     '  report.md     —— 解析概览',
+    '  交付模板/     —— 每个页面的前端交付标准 + AI/前端提示词（可直接复制）',
     '  设计标准.json / 组件.json / 页面.json / 资源.json —— 结构化数据',
     '  outline.txt   —— 完整节点树（含绝对坐标）',
     '',

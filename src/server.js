@@ -38,6 +38,7 @@ const core = require('./lib/fig-core.js');
 const render = require('./lib/render.js');
 const analyzeLib = require('./lib/analyze.js');
 const fd = require('./lib/fig-decode.js');
+const handoffLib = require('./lib/handoff.js');
 
 /* ---------- 参数 ---------- */
 function parseArgs(argv) {
@@ -131,6 +132,11 @@ function compactTree(doc) {
   return (doc.documentNode ? [doc.documentNode] : []).map(mk)[0] || null;
 }
 
+function handoffOf(job) {
+  if (!job.handoff) job.handoff = handoffLib.buildHandoff(job.doc, job.analysis);
+  return job.handoff;
+}
+
 function buildPayload(job) {
   const doc = job.doc;
   const a = job.analysis;
@@ -144,6 +150,7 @@ function buildPayload(job) {
     pages: a.pages,
     assets: a.assets,
     prototype: a.prototype || null,
+    handoff: handoffOf(job).meta,
     tree: compactTree(doc),
     thumbUrl: doc.thumbnail ? '/api/job/' + job.id + '/thumbnail' : null,
     outputDir: job.exportDir || path.join(ARGS.outDir, safeName(job.name) + '_解析'),
@@ -252,6 +259,7 @@ function buildReportMarkdown(job) {
   L.push('| `设计标准.json` `组件.json` `页面.json` `资源.json` | 机器可读 |');
   L.push('| `outline.txt` | 完整节点树（类型/名称/尺寸/绝对坐标/文本） |');
   L.push('| `screens-text.md` | 按页面与画板分组的全部文案 |');
+  L.push('| `交付模板/` | 每个页面的「页面标准 + 页面提示词」前端交付文档（内置模板） |');
   L.push('| `export.json` | 完整文档 JSON（去掉了二进制大字段） |');
   L.push('| `schema.txt` | Kiwi Schema 定义 |');
   L.push('| `images/` | 原样导出的全部图片 |');
@@ -277,6 +285,14 @@ function exportJob(job) {
   writeIf(job, dir, 'outline.txt', fd.buildOutline(doc.msg));
   writeIf(job, dir, 'screens-text.md', fd.buildScreens(doc.msg));
   writeIf(job, dir, 'schema.txt', doc.schemaText);
+
+  /* 前端交付模板：每个页面一份标准文档 + 一份可直接使用的提示词 */
+  const hf = handoffOf(job);
+  for (const f of hf.files) {
+    const dest = path.join(dir, f.name);
+    ensureDir(path.dirname(dest));
+    fs.writeFileSync(dest, f.content);
+  }
 
   /* 完整 JSON（丢掉二进制大字段，和命令行工具的口径一致） */
   const dropped = new Set(['blobs', 'derivedTextData', 'derivedSymbolData', 'sharedSymbolMappings', 'unflatteningMappings']);
@@ -390,6 +406,7 @@ function exportJob(job) {
     '  截图.html     —— 稿子里自带的整页截图（如果有）',
     '  提炼.md       —— 设计标准 / 组件 / 页面 / 资源一页看完',
     '  report.md     —— 解析概览',
+    '  交付模板/     —— 每个页面的前端交付标准 + AI/前端提示词（可直接复制）',
     '  设计标准.json / 组件.json / 页面.json / 资源.json —— 给程序用的结构化数据',
     '  outline.txt   —— 完整节点树（含绝对坐标，可照着还原布局）',
     '',
@@ -536,10 +553,13 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET' && sub === 'file') {
         const name = u.searchParams.get('name') || '';
         const allow = ['report.md', '提炼.md', 'outline.txt', 'screens-text.md', 'schema.txt', '设计标准.json', '组件.json', '页面.json', '资源.json'];
-        if (allow.indexOf(name) < 0) { res.writeHead(403); return res.end(); }
+        const isHandoff = /^交付模板\/[^/\\]+\.md$/.test(name);
+        if (allow.indexOf(name) < 0 && !isHandoff) { res.writeHead(403); return res.end(); }
         try {
           if (!job.exportDir || !fs.existsSync(path.join(job.exportDir, name))) exportJob(job);
-          const buf = fs.readFileSync(path.join(job.exportDir, name));
+          const filePath = path.join(job.exportDir, name);
+          if (!filePath.startsWith(job.exportDir + path.sep)) { res.writeHead(403); return res.end(); }
+          const buf = fs.readFileSync(filePath);
           res.writeHead(200, { 'Content-Type': name.endsWith('.json') ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8', 'Content-Length': buf.length });
           return res.end(buf);
         } catch (e) { return json(res, 500, { error: e.message }); }

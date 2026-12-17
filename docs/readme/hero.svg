@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 440" role="img" aria-label="FIG STUDIO — Figma .fig 解析工作台，从设计稿到前端交付">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0b14"/>
+      <stop offset="52%" stop-color="#15122c"/>
+      <stop offset="100%" stop-color="#0c1620"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#7c5cff"/>
+      <stop offset="52%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#1ed760"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity=".085"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity=".025"/>
+    </linearGradient>
+    <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
+      <path d="M44 0H0V44" fill="none" stroke="#ffffff" stroke-opacity=".045" stroke-width="1"/>
+    </pattern>
+    <filter id="blur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="34"/>
+    </filter>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+  </defs>
+
+  <rect width="1400" height="440" rx="28" fill="url(#bg)"/>
+  <rect width="1400" height="440" rx="28" fill="url(#grid)"/>
+
+  <circle cx="1210" cy="58" r="130" fill="#7c5cff" opacity=".22" filter="url(#blur)">
+    <animate attributeName="r" values="115;150;115" dur="7s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values=".18;.28;.18" dur="7s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="150" cy="402" r="130" fill="#1ed760" opacity=".10" filter="url(#blur)">
+    <animate attributeName="cx" values="150;190;150" dur="9s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="760" cy="70" r="80" fill="#22d3ee" opacity=".08" filter="url(#blur)">
+    <animate attributeName="cy" values="70;96;70" dur="8s" repeatCount="indefinite"/>
+  </circle>
+
+  <g fill="#b9a8ff" opacity=".65">
+    <circle cx="690" cy="60" r="2"><animate attributeName="cy" values="60;28;60" dur="4s" repeatCount="indefinite"/></circle>
+    <circle cx="738" cy="110" r="2"><animate attributeName="cy" values="110;74;110" dur="5s" repeatCount="indefinite"/></circle>
+    <circle cx="1310" cy="330" r="2.5"><animate attributeName="cy" values="330;290;330" dur="4.4s" repeatCount="indefinite"/></circle>
+    <circle cx="1340" cy="170" r="2"><animate attributeName="opacity" values=".2;.9;.2" dur="2.6s" repeatCount="indefinite"/></circle>
+    <circle cx="820" cy="350" r="2"><animate attributeName="opacity" values=".8;.2;.8" dur="3.2s" repeatCount="indefinite"/></circle>
+  </g>
+
+  <g transform="translate(84 66)">
+    <rect width="338" height="34" rx="17" fill="#ffffff" fill-opacity=".055" stroke="#7c5cff" stroke-opacity=".5"/>
+    <circle cx="20" cy="17" r="4" fill="#1ed760">
+      <animate attributeName="opacity" values="1;.35;1" dur="2s" repeatCount="indefinite"/>
+    </circle>
+    <text x="34" y="22" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" letter-spacing="2" fill="#c9bcff">LOCAL FIRST · FIGMA .FIG PARSER</text>
+  </g>
+
+  <text x="84" y="184" font-family="Inter, 'Segoe UI', Arial, Helvetica, sans-serif" font-size="76" font-weight="800" letter-spacing="1" fill="#f8f6ff">FIG STUDIO</text>
+  <text x="86" y="234" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="29" fill="#cfc9ee">Figma .fig 解析工作台</text>
+  <text x="86" y="274" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="17" fill="#9d99bd">从设计稿到前端交付 · 解析 / 设计标准 / 原型播放 / 交付模板</text>
+
+  <g font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="13" fill="#d8d3f5">
+    <rect x="86" y="304" width="170" height="34" rx="17" fill="#ffffff" fill-opacity=".055" stroke="#ffffff" stroke-opacity=".12"/>
+    <text x="171" y="326" text-anchor="middle">零上传 · 本地解析</text>
+    <rect x="268" y="304" width="196" height="34" rx="17" fill="#ffffff" fill-opacity=".055" stroke="#ffffff" stroke-opacity=".12"/>
+    <text x="366" y="326" text-anchor="middle">OpenPencil 高保真</text>
+    <rect x="476" y="304" width="182" height="34" rx="17" fill="#ffffff" fill-opacity=".055" stroke="#ffffff" stroke-opacity=".12"/>
+    <text x="567" y="326" text-anchor="middle">原型播放 + 画布</text>
+  </g>
+
+  <rect x="86" y="368" width="470" height="3" rx="2" fill="url(#accent)" opacity=".85">
+    <animate attributeName="width" values="390;480;390" dur="5s" repeatCount="indefinite"/>
+  </rect>
+  <text x="86" y="404" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" letter-spacing="1.5" fill="#7f7a9f">DESIGN → STANDARD → TEMPLATE → DELIVERY</text>
+
+  <!-- .fig source card -->
+  <g transform="translate(860 76)">
+    <animateTransform attributeName="transform" type="translate" values="860 76;860 70;860 76" dur="4.6s" repeatCount="indefinite"/>
+    <rect width="180" height="80" rx="16" fill="url(#card)" stroke="#7c5cff" stroke-opacity=".55"/>
+    <rect x="24" y="20" width="30" height="40" rx="6" fill="none" stroke="#b9a8ff" stroke-width="2"/>
+    <path d="M31 31h16M31 39h12M31 47h16" stroke="#8d7be0" stroke-width="2" stroke-linecap="round"/>
+    <text x="70" y="38" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="20" font-weight="700" fill="#f4f1ff">.fig</text>
+    <text x="70" y="59" font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#a9a4c6">设计源文件</text>
+  </g>
+
+  <!-- parser card -->
+  <g transform="translate(1074 76)">
+    <animateTransform attributeName="transform" type="translate" values="1074 76;1074 82;1074 76" dur="5.2s" repeatCount="indefinite"/>
+    <rect width="180" height="80" rx="16" fill="url(#card)" stroke="#22d3ee" stroke-opacity=".5"/>
+    <circle cx="34" cy="30" r="7" fill="none" stroke="#67e8f9" stroke-width="2"/>
+    <circle cx="56" cy="48" r="7" fill="none" stroke="#67e8f9" stroke-width="2"/>
+    <path d="M38 34l13 9" stroke="#67e8f9" stroke-width="2"/>
+    <text x="78" y="38" font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="19" font-weight="700" fill="#f4f1ff">解析</text>
+    <text x="78" y="59" font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#a9a4c6">页面 / 组件 / 标准</text>
+  </g>
+
+  <!-- templates card -->
+  <g transform="translate(1074 202)">
+    <animateTransform attributeName="transform" type="translate" values="1074 202;1074 196;1074 202" dur="5.8s" repeatCount="indefinite"/>
+    <rect width="180" height="84" rx="16" fill="url(#card)" stroke="#1ed760" stroke-opacity=".5"/>
+    <rect x="22" y="24" width="26" height="34" rx="4" fill="none" stroke="#7ef0a8" stroke-width="2"/>
+    <path d="M29 34h12M29 42h9" stroke="#4fd786" stroke-width="2" stroke-linecap="round"/>
+    <text x="62" y="40" font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="18" font-weight="700" fill="#f4f1ff">交付模板</text>
+    <text x="62" y="61" font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#a9a4c6">标准 + 多栈提示词</text>
+  </g>
+
+  <!-- frontend / AI card -->
+  <g transform="translate(860 202)">
+    <animateTransform attributeName="transform" type="translate" values="860 202;860 208;860 202" dur="4.9s" repeatCount="indefinite"/>
+    <rect width="180" height="84" rx="16" fill="url(#card)" stroke="#ffffff" stroke-opacity=".22"/>
+    <path d="M24 38l-8 8 8 8M44 54l8-8-8-8M36 30l-6 32" fill="none" stroke="#d8d3f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="66" y="40" font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="18" font-weight="700" fill="#f4f1ff">前端 / AI</text>
+    <text x="66" y="61" font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#a9a4c6">真实开发交付</text>
+  </g>
+
+  <!-- animated connectors -->
+  <path d="M1042 116 H1070" stroke="#7c5cff" stroke-width="2" stroke-dasharray="5 5" opacity=".8">
+    <animate attributeName="stroke-dashoffset" values="0;-20" dur="1.3s" repeatCount="indefinite"/>
+  </path>
+  <path d="M1164 158 V198" stroke="#22d3ee" stroke-width="2" stroke-dasharray="5 5" opacity=".8">
+    <animate attributeName="stroke-dashoffset" values="0;-20" dur="1.3s" repeatCount="indefinite"/>
+  </path>
+  <path d="M1070 244 H1046" stroke="#1ed760" stroke-width="2" stroke-dasharray="5 5" opacity=".8">
+    <animate attributeName="stroke-dashoffset" values="0;-20" dur="1.3s" repeatCount="indefinite"/>
+  </path>
+  <circle r="3.5" fill="#c9bcff">
+    <animateMotion dur="2.2s" repeatCount="indefinite" path="M1042 116 H1070"/>
+  </circle>
+  <circle r="3.5" fill="#67e8f9">
+    <animateMotion dur="2.2s" repeatCount="indefinite" path="M1164 158 V198"/>
+  </circle>
+  <circle r="3.5" fill="#7ef0a8">
+    <animateMotion dur="2.2s" repeatCount="indefinite" path="M1070 244 H1046"/>
+  </circle>
+
+  <text x="1164" y="322" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" letter-spacing="1.5" fill="#8580a6">01 → 02 → 03 → 04</text>
+  <text x="1164" y="344" text-anchor="middle" font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#6f6a8f">页面标准 · 多套提示词 · 动效清单 · 验收清单</text>
+</svg>

@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 540" role="img" aria-label="内置交付模板：全局汇总、页面标准、多栈提示词与前端交付">
+  <defs>
+    <linearGradient id="dbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0c0b16"/>
+      <stop offset="50%" stop-color="#14112a"/>
+      <stop offset="100%" stop-color="#0b141c"/>
+    </linearGradient>
+    <linearGradient id="dline" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#7c5cff"/>
+      <stop offset="50%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#1ed760"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity=".09"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity=".025"/>
+    </linearGradient>
+    <pattern id="dgrid" width="46" height="46" patternUnits="userSpaceOnUse">
+      <path d="M46 0H0V46" fill="none" stroke="#ffffff" stroke-opacity=".04"/>
+    </pattern>
+    <filter id="dblur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="36"/>
+    </filter>
+  </defs>
+
+  <rect width="1400" height="540" rx="28" fill="url(#dbg)"/>
+  <rect width="1400" height="540" rx="28" fill="url(#dgrid)"/>
+  <circle cx="1270" cy="70" r="150" fill="#7c5cff" opacity=".18" filter="url(#dblur)">
+    <animate attributeName="r" values="130;170;130" dur="7s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="160" cy="480" r="140" fill="#1ed760" opacity=".08" filter="url(#dblur)">
+    <animate attributeName="cy" values="480;455;480" dur="6s" repeatCount="indefinite"/>
+  </circle>
+
+  <text x="64" y="64" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="13" letter-spacing="3" fill="#9e90ff">DELIVERY TEMPLATES</text>
+  <text x="64" y="112" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="34" font-weight="800" fill="#f7f5ff">全局汇总 + 每页标准 + 多栈提示词</text>
+  <text x="64" y="144" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="16" fill="#9994b8">不是只给一份“全局标准”，而是把每个页面拆成可以直接开工的前端交付包。</text>
+
+  <!-- column 1: global -->
+  <g transform="translate(64 196)">
+    <rect width="360" height="278" rx="20" fill="url(#card)" stroke="#7c5cff" stroke-opacity=".5"/>
+    <text x="26" y="42" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#b9a8ff">00 / GLOBAL</text>
+    <text x="26" y="76" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="700" fill="#f5f2ff">全局交付总览</text>
+    <text x="26" y="102" font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="13" fill="#a7a2c4">颜色 / 字体 / 圆角 / 阴影 / 组件 / 流程</text>
+    <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#c9c4e6">
+      <rect x="26" y="122" width="308" height="30" rx="8" fill="#7c5cff" fill-opacity=".14"/>
+      <text x="40" y="142">PAGES</text><text x="300" y="142" text-anchor="end" fill="#fff">3</text>
+      <rect x="26" y="160" width="308" height="30" rx="8" fill="#ffffff" fill-opacity=".045"/>
+      <text x="40" y="180">FRAMES</text><text x="300" y="180" text-anchor="end" fill="#fff">38</text>
+      <rect x="26" y="198" width="308" height="30" rx="8" fill="#ffffff" fill-opacity=".045"/>
+      <text x="40" y="218">COMPONENTS</text><text x="300" y="218" text-anchor="end" fill="#fff">82</text>
+      <rect x="26" y="236" width="308" height="30" rx="8" fill="#1ed760" fill-opacity=".10"/>
+      <text x="40" y="256">TOKENS</text><text x="300" y="256" text-anchor="end" fill="#fff">72 colors</text>
+    </g>
+    <rect x="26" y="282" width="200" height="4" rx="2" fill="url(#dline)" opacity=".75">
+      <animate attributeName="width" values="150;320;150" dur="4.8s" repeatCount="indefinite"/>
+    </rect>
+  </g>
+
+  <!-- column 2: per page -->
+  <g transform="translate(500 196)">
+    <rect width="380" height="278" rx="20" fill="url(#card)" stroke="#22d3ee" stroke-opacity=".42"/>
+    <text x="26" y="42" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#7de6f5">01…0N / PER PAGE</text>
+    <text x="26" y="76" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="700" fill="#f5f2ff">页面交付包</text>
+    <text x="26" y="102" font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="13" fill="#a7a2c4">页面标准 + 4 套实现提示词</text>
+    <g>
+      <rect x="26" y="122" width="150" height="34" rx="10" fill="#22d3ee" fill-opacity=".14" stroke="#22d3ee" stroke-opacity=".35"/>
+      <text x="101" y="144" text-anchor="middle" font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="14" fill="#e4fbff">页面标准.md</text>
+      <g font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="13" fill="#e9e5ff">
+        <g transform="translate(198 122)">
+          <rect width="156" height="34" rx="10" fill="#7c5cff" fill-opacity=".18" stroke="#7c5cff" stroke-opacity=".45"/>
+          <text x="78" y="22" text-anchor="middle">提示词-通用.md</text>
+          <animateTransform attributeName="transform" type="translate" values="198 122;198 117;198 122" dur="4s" repeatCount="indefinite"/>
+        </g>
+        <g transform="translate(26 166)">
+          <rect width="156" height="34" rx="10" fill="#7c5cff" fill-opacity=".14" stroke="#7c5cff" stroke-opacity=".38"/>
+          <text x="78" y="22" text-anchor="middle">提示词-React.md</text>
+          <animateTransform attributeName="transform" type="translate" values="26 166;26 161;26 166" dur="5s" repeatCount="indefinite"/>
+        </g>
+        <g transform="translate(198 166)">
+          <rect width="156" height="34" rx="10" fill="#1ed760" fill-opacity=".11" stroke="#1ed760" stroke-opacity=".38"/>
+          <text x="78" y="22" text-anchor="middle">提示词-Vue.md</text>
+          <animateTransform attributeName="transform" type="translate" values="198 166;198 171;198 166" dur="4.6s" repeatCount="indefinite"/>
+        </g>
+        <g transform="translate(26 210)">
+          <rect width="156" height="34" rx="10" fill="#1ed760" fill-opacity=".09" stroke="#1ed760" stroke-opacity=".32"/>
+          <text x="78" y="22" text-anchor="middle">提示词-原生HTML.md</text>
+          <animateTransform attributeName="transform" type="translate" values="26 210;26 205;26 210" dur="5.4s" repeatCount="indefinite"/>
+        </g>
+      </g>
+    </g>
+    <text x="26" y="268" font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#8f8aaf">文案 · 用色 · 字体 · 组件 · 交互 · 动效清单 · 验收清单</text>
+  </g>
+
+  <!-- column 3: result -->
+  <g transform="translate(940 196)">
+    <rect width="396" height="278" rx="20" fill="url(#card)" stroke="#1ed760" stroke-opacity=".42"/>
+    <text x="26" y="42" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#7ef0a8">READY / TO FRONTEND</text>
+    <text x="26" y="76" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="700" fill="#f5f2ff">前端 / AI 直接开工</text>
+    <text x="26" y="102" font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="13" fill="#a7a2c4">事实源 → 实现 → 自检 → 验收</text>
+    <g transform="translate(26 122)">
+      <rect width="344" height="130" rx="12" fill="#0a0913" stroke="#ffffff" stroke-opacity=".1"/>
+      <circle cx="18" cy="18" r="4" fill="#ff6b81"/>
+      <circle cx="34" cy="18" r="4" fill="#ffd166"/>
+      <circle cx="50" cy="18" r="4" fill="#1ed760"/>
+      <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12">
+        <text x="18" y="48" fill="#b9a8ff">const</text><text x="58" y="48" fill="#e9e5ff">page = read(</text><text x="154" y="48" fill="#7ef0a8">"页面标准.md"</text><text x="252" y="48" fill="#e9e5ff">)</text>
+        <text x="18" y="72" fill="#b9a8ff">tokens</text><text x="70" y="72" fill="#e9e5ff">= extractDesignTokens()</text>
+        <text x="18" y="96" fill="#b9a8ff">implement</text><text x="94" y="96" fill="#e9e5ff">(page, tokens)</text>
+        <text x="18" y="118" fill="#7ef0a8">// 动效 + 验收清单内置</text>
+        <rect x="176" y="104" width="8" height="14" fill="#7ef0a8">
+          <animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite"/>
+        </rect>
+      </g>
+    </g>
+    <g font-family="'Microsoft YaHei UI', 'Segoe UI', Arial, sans-serif" font-size="12">
+      <rect x="26" y="260" width="126" height="4" rx="2" fill="url(#dline)" opacity=".7">
+        <animate attributeName="width" values="90;220;90" dur="4s" repeatCount="indefinite"/>
+      </rect>
+    </g>
+  </g>
+
+  <!-- flow dotted paths between columns -->
+  <path d="M424 335 H492" stroke="#22d3ee" stroke-width="2" stroke-dasharray="6 6" opacity=".7">
+    <animate attributeName="stroke-dashoffset" values="0;-24" dur="1.4s" repeatCount="indefinite"/>
+  </path>
+  <path d="M880 335 H932" stroke="#1ed760" stroke-width="2" stroke-dasharray="6 6" opacity=".7">
+    <animate attributeName="stroke-dashoffset" values="0;-24" dur="1.4s" repeatCount="indefinite"/>
+  </path>
+  <circle r="3.5" fill="#67e8f9"><animateMotion dur="1.8s" repeatCount="indefinite" path="M424 335 H492"/></circle>
+  <circle r="3.5" fill="#7ef0a8"><animateMotion dur="1.8s" repeatCount="indefinite" path="M880 335 H932"/></circle>
+
+  <text x="700" y="508" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" letter-spacing="2" fill="#777296">GLOBAL → PAGE → STACK → FRONTEND / AI</text>
+</svg>

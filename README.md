@@ -1,44 +1,162 @@
-# Figma .fig 解析工作台（fig-studio）
+<div align="center">
 
-> 开源仓库：**https://github.com/U1s1-king/fig-studio**
-> 在线体验：**https://fig.zhaokening.ccwu.cc**
-> 下载：https://github.com/U1s1-king/fig-studio/releases （**只有一个 exe，下载双击即用**）
+<a href="https://fig.zhaokening.ccwu.cc/">
+  <img src="docs/readme/hero.svg" width="100%" alt="FIG STUDIO — Figma .fig 解析工作台，从设计稿到前端交付">
+</a>
 
-把 Figma 本地保存的 **`.fig` 文件** 拖进界面，直接得到：
+<br>
 
-- **设计标准**：命名色板、高频色、文字颜色、字体规格（字族/字重/字号/行高/字距）、圆角、阴影、描边、变量
-- **组件清单**：每个组件的缩略预览、尺寸、被实例化次数、内含文案、变体、文件夹分组
-- **页面预览**：稿子里自带整页截图的直接看原图；没有截图的按节点树近似渲染成 HTML
-- **图层结构**：完整节点树，可在预览里高亮定位
-- **图片资源**：全部内嵌图片的尺寸、体积、引用关系
-- **内置编辑器**：解析后直接在界面里改文字/颜色/字号/圆角/透明度/位置，实时预览，可导出修改后的 HTML 和修改记录
-- **高保真预览（桌面版）**：内置 [OpenPencil](https://openpencil.dev) 的 `.fig` 渲染引擎（Skia / CanvasKit），画板可一键切换「高保真」，按需渲染并可下载 PNG / SVG
-- **原型播放（类似 XD / Figma 预览）**：读取 `.fig` 的 `prototypeInteractions` / `prototypeStartingPoint`。支持点击、悬停、按下、鼠标进入/离开、按下/抬起、拖拽、延时、键盘等触发器；跳转、打开/替换/关闭叠加层、返回、打开 URL、滚动到等动作；溶解、淡入淡出、滑入/滑出、移入/移出、推入等转场与缓动时长；多起始流程选择；滚轮滚动与 `SCROLL_TO`；桌面版还会在播放时自动叠加 OpenPencil 高保真画面（iframe 透明化后仍负责命中与事件；跳转目标画板会在后台预渲染并缓存，转场一开始就用高保真画面）。播放热区直接使用 `.fig` 节点几何映射到高保真画面（不再依赖近似渲染的布局，按钮不会偏移）；播放视口限高，普通长画板按宽度比例展示并可上下滚动（原型内部滚动与带叠加层的画板保持整帧适配）。没有交互的文件自动当幻灯片播放
-- **Figma 式画布**：「画布」页把所有页面/画板按 `.fig` 里的原始坐标铺开，支持拖动平移、Ctrl/⌘+滚轮缩放、适应画布/100%、按页面筛选，点击画板打开弹窗；一眼能看到整份稿子的全部页面布局。桌面版放大到可读尺寸后自动把可见画板切换为 OpenPencil 高保真画面（并发 2 张）
-- **前端交付模板**：内置模板为每个页面自动生成一份「页面标准」和一份「页面实现提示词」；提示词包含事实源、画板范围、组件、原型交互、动效补充清单、验收清单，可直接交给前端同学或 AI 编码工具落地真实开发
-- **一键导出**：`提炼.md`、`交付模板/`、结构化 JSON、节点树、图片、可双击打开的离线 `预览.html`
+<a href="https://fig.zhaokening.ccwu.cc/"><img src="https://img.shields.io/website?down_message=offline&label=WEBSITE&logo=googlechrome&style=for-the-badge&up_color=7C5CFF&up_message=ONLINE&url=https%3A%2F%2Ffig.zhaokening.ccwu.cc%2F" alt="Website status"></a>
+<a href="https://github.com/U1s1-king/fig-studio/releases"><img src="https://img.shields.io/github/v/release/U1s1-king/fig-studio?style=for-the-badge&logo=github&label=RELEASE&color=1ED760" alt="Latest release"></a>
+<a href="https://github.com/U1s1-king/fig-studio"><img src="https://img.shields.io/github/stars/U1s1-king/fig-studio?style=for-the-badge&logo=github&label=STARS&color=7C5CFF" alt="GitHub stars"></a>
+<a href="https://github.com/U1s1-king/fig-studio/forks"><img src="https://img.shields.io/github/forks/U1s1-king/fig-studio?style=for-the-badge&logo=git&label=FORKS&color=22D3EE" alt="GitHub forks"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-7C5CFF?style=for-the-badge" alt="License MIT"></a>
+<a href="https://github.com/U1s1-king/fig-studio/releases"><img src="https://img.shields.io/badge/PLATFORM-Windows%2010%2F11%20x64-22D3EE?style=for-the-badge&logo=windows&logoColor=white" alt="Platform"></a>
 
-桌面版全程离线：文件只在本机解析，不上传、不需要 Figma 账号、不联网。在线版只需第一次加载网页，`.fig` 也只在浏览器内存里解析、不上传。
+<br><br>
+
+# FIG STUDIO
+
+**Figma `.fig` 解析工作台 · 从设计稿到前端交付**
+
+把 Figma 本地保存的 **`.fig`** 拖进界面，一键得到设计标准、页面 / 画板 / 组件 / 文案、高保真预览、原型播放，以及可直接开工的「全局总览 + 每页标准 + 多栈提示词」交付包。
+
+<a href="https://fig.zhaokening.ccwu.cc/"><img src="https://img.shields.io/badge/ENTER_THE_STUDIO-fig.zhaokening.ccwu.cc-7C5CFF?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Open online app"></a>
+<a href="https://github.com/U1s1-king/fig-studio/releases"><img src="https://img.shields.io/badge/DOWNLOAD_WINDOWS-v1.9.0-1ED760?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
+
+<br>
+
+<sub>QUICK NAVIGATION</sub>
+
+[工具定位](#01--工具定位) · [能提供什么](#02--能提供什么) · [内置交付模板](#03--内置交付模板) · [原型播放与动效](#原型播放与动效) · [技术栈](#技术栈) · [Releases](https://github.com/U1s1-king/fig-studio/releases) · [在线体验](https://fig.zhaokening.ccwu.cc/)
+
+</div>
 
 ---
 
-## 工具定位：把设计稿变成可交付的前端任务
+<div align="center">
+<img src="docs/readme/delivery.svg" width="100%" alt="内置交付模板：全局汇总 + 每页标准 + 多栈提示词">
+</div>
 
-**fig-studio 不是 Figma 的替代品，而是「UI 设计 → 前端交付」之间的工作台。** 它把零散的 `.fig` 设计稿整理成前端真正能用的事实源和任务说明：
+## 01 — 工具定位
+
+<div align="center">
+
+**fig-studio 不是 Figma 的替代品，而是「UI 设计 → 前端交付」之间的工作台。**
+
+把零散的 `.fig` 设计稿整理成前端真正能用的事实源和任务说明。
+
+</div>
 
 | 面向角色 | 能拿到什么 |
 | --- | --- |
-| **前端开发** | 页面结构、画板尺寸、设计 token、组件清单、完整文案、原型交互与转场；每个页面一份可直接复制的实现提示词 |
-| **AI 编码工具（Claude / Cursor / Codex / DeepSeek 等）** | 页面标准文档 + 内置提示词模板，明确要求先读事实源、再实现页面、最后按验收清单自检，减少“凭感觉还原” |
+| **前端开发** | 页面结构、画板尺寸、设计 token、组件清单、完整文案、原型交互与转场；每页一份页面标准 + 通用 / React / Vue / 原生 HTML 提示词 |
+| **AI 编码工具（Claude / Cursor / Codex / DeepSeek 等）** | 全局总览 + 页面标准 + 多套提示词 + 动效 / 验收清单，明确要求先读事实源、再实现页面、最后自检，减少“凭感觉还原” |
 | **UI / 设计验收** | 高保真渲染、原型播放、设计标准与组件使用统计，方便逐页对照 |
 | **产品 / 项目经理** | 概览页、页面与画板清单、导出产物，快速了解一份稿子里有什么 |
 
-**内置交付模板**是这套定位的核心（v1.8.0+）：导出后每个页面会生成
-`交付模板/NN-页面名-页面标准.md` 与 `交付模板/NN-页面名-页面提示词.md`：
+核心交付链路：
 
-- 标准文档汇总该页的画板结构、用色、字体、组件、文案、原型交互与转场；
-- 提示词可直接复制，包含角色设定、事实源路径、交付要求、**动效补充清单**（页面转场、叠加层、微交互、列表入场、滚动增强、`prefers-reduced-motion` 降级）和验收清单；
-- 模板内置在代码里（`src/lib/handoff.js`），可随项目演进统一修改。
+```text
+.fig  →  解析  →  全局总览 / 页面标准 / 多栈提示词  →  前端 / AI 编码  →  验收
+```
+
+## 02 — 能提供什么
+
+| 能力 | 你得到什么 |
+| --- | --- |
+| **设计标准** | 命名色板、高频色、文字颜色、字体规格（字族 / 字重 / 字号 / 行高 / 字距）、圆角、阴影、描边、变量 |
+| **页面 / 画板 / 组件** | 页面与画板清单、组件缩略预览、尺寸、被实例化次数、内含文案、变体、文件夹分组 |
+| **页面预览与画布** | 稿子自带整页截图看原图，其余按节点树渲染；Figma 式画布可拖动平移 / 缩放 / 按页筛选，桌面版放大后自动加载 OpenPencil 高保真 |
+| **高保真预览（桌面版）** | 内置 OpenPencil（Skia / CanvasKit），画板可一键切换高保真，按需渲染并可下载 PNG / SVG |
+| **原型播放** | 点击 / 悬停 / 按下 / 拖拽 / 延时 / 键盘等触发器；跳转 / 叠加层 / 返回 / URL / 滚动等动作；溶解 / 淡入淡出 / 滑入滑出 / 移入移出 / 推入等转场；真实几何热区、限高视口滚动；无交互自动幻灯片播放 |
+| **内置编辑器** | 直接在界面里改文字 / 颜色 / 字号 / 圆角 / 透明度 / 位置，实时预览，可导出修改后的 HTML 与修改记录 |
+| **交付模板** | 全局总览 + 全局提示词 + 每页标准 + 4 套技术栈提示词，含页面文案、颜色、字体、组件、交互、动效清单与验收清单 |
+| **一键导出** | `提炼.md`、`交付模板/`、结构化 JSON、节点树、图片、可双击打开的离线 `预览.html`、截图总览 |
+| **两种形态** | 桌面单文件 exe（离线、圆角无边框 WebView2、无需 Node / Figma）+ 纯浏览器在线版（`.fig` 只在内存解析，不上传） |
+
+<div align="center">
+
+<img src="docs/screenshots/13-player-flow.gif" width="300" alt="原型播放动效：Start → Signup-1 → Signup-2">
+
+<br>
+
+<sub>真实桌面播放器：Start → Signup-1 → Signup-2（高保真画面 + 转场 + 几何热区）</sub>
+
+</div>
+
+## 03 — 内置交付模板
+
+内置模板库在 [handoff.js](src/lib/handoff.js)，会把一份 `.fig` 拆成 **全局 + 每页 + 多技术栈** 的交付包：
+
+```text
+交付模板/
+├── 00-全局交付总览.md
+├── 00-全局实现提示词.md
+├── 00-交付模板索引.md
+├── 01-Prototype/
+│   ├── 页面标准.md
+│   ├── 提示词-通用.md
+│   ├── 提示词-React.md
+│   ├── 提示词-Vue.md
+│   └── 提示词-原生HTML.md
+├── 02-Components/
+│   └── ...
+└── 03-Thumbnail/
+    └── ...
+```
+
+### 全局汇总
+
+`00-全局交付总览.md` 汇总整份稿子：
+
+- 文件信息与统计（页面 / 画板 / 节点 / 组件 / 实例 / 文字节点 / 图片 / 颜色 / 字体规格 / 变量）
+- 页面与画板清单，直接链接到每个页面的标准与提示词
+- 命名色板、高频颜色、文字颜色
+- 全局字体排版、圆角、阴影、描边粗细、变量
+- 组件清单（按使用次数排序）、原型起始流程
+- 模板矩阵与推荐的交付顺序
+
+`00-全局实现提示词.md` 是整份稿子的实施提示词：先建立全局 token / 组件，再逐页实现，最后按页验收。
+
+### 每页标准
+
+`NN-页面名/页面标准.md` 逐页解析：
+
+- **页面结构**：画板名、类型、尺寸、设计坐标、分组
+- **本页颜色**：可见填充 / 描边 / 渐变色，按出现次数排序（如 Spotify 的 `#FFFFFF`、`#121212`、`#1ED760`）
+- **本页字体**：字族 / 字重 / 字号 / 行高 + 文字节点数
+- **本页组件**：出现的组件实例
+- **页面文案**：按画板分组列出文字（每画板最多 80 条，超出见 `screens-text.md`）
+- **原型流程与交互**：起始流程、节点、触发、动作、转场类型 / 方向 / 时长 / 缓动
+- **交付约定**：滚动、叠加层、动效、图片素材与来源
+
+### 多套实现提示词
+
+每个页面生成 4 套提示词，选项目对应的一套直接复制：
+
+| 模板 | 技术栈 / 场景 | 内置内容 |
+| --- | --- | --- |
+| `提示词-通用.md` | 通用 / AI 编码助手 | 事实源、页面范围、实现要求、原型交互、动效清单、验收清单 |
+| `提示词-React.md` | React 18+ + TypeScript | 函数组件、hooks、样式方案、受控叠加层、动效与目录输出要求 |
+| `提示词-Vue.md` | Vue 3 + TypeScript | `<script setup>`、组合式函数、scoped 样式、Teleport / Transition |
+| `提示词-原生HTML.md` | 原生 HTML / CSS / JS | 零构建、语义化 HTML、CSS 变量、原生事件与 CSS 动效 |
+
+每套提示词都包含：
+
+- 角色设定与事实源路径（全局总览 / 页面标准 / 文案 / 图片）
+- 本页用色、字体、组件、画板范围
+- 技术栈与实现规则
+- **动效补充清单**：页面 / 路由转场、叠加层 / 弹窗、按钮 / 卡片微交互、输入 / 开关状态、列表 stagger、滚动 reveal、loading / Toast、`prefers-reduced-motion` 降级
+- 原型交互列表与验收清单
+
+### 在哪里查看
+
+- 界面左侧 **原始数据** → **交付模板**：每份文档都可在线查看 / 下载
+- 点「导出全部」后写入 `解析结果\<文件名>_解析\交付模板\`
+- 在线版导出 zip 同样包含，自动跳过 `Internal Only Canvas`
+
+模板文案集中在 [handoff.js](src/lib/handoff.js) 顶部的 `PAGE_STANDARD_TEMPLATE`、`PAGE_PROMPT_TEMPLATE`、`GLOBAL_OVERVIEW_TEMPLATE`、`GLOBAL_PROMPT_TEMPLATE`、`INDEX_TEMPLATE` 与 `PROMPT_VARIANTS`，后续扩展技术栈只需加一组配置。
 
 ## 项目简介
 
@@ -49,17 +167,15 @@
 | **桌面单文件 exe** | Windows 10/11 x64；圆角无边框 WebView2 窗口；内置 Node 运行时与 OpenPencil 渲染引擎；**不需要安装 Node 或 Figma** |
 | **纯浏览器在线版** | 静态网页部署在 Cloudflare Pages；`.fig` 只在浏览器内存里解析，**不会上传**；在浏览器里直接生成导出 zip |
 
-它解决这些事：
+桌面版全程离线：文件只在本机解析，不上传、不需要 Figma 账号、不联网。在线版只需第一次加载网页，`.fig` 也只在浏览器内存里解析、不上传。
 
-- 不打开 Figma，快速看 `.fig` 里有什么（页面 / 画板 / 组件 / 图层 / 图片）
-- 一键提炼设计标准（色板、字体规格、圆角、阴影、描边、变量），可导出 CSS 变量 / JSON / Markdown
-- 给前端、设计验收、AI 编码工具提供结构化数据（`提炼.md`、`outline.txt`、`screens-text.md`、JSON…）
-- 在「近似渲染 / 高保真渲染」之间切换看稿；内置编辑器可以快速改文案 / 样式并导出；一键「播放」以原型交互或幻灯片方式预览
-- 桌面版完全离线可用，不需要 Figma 账号
+当前版本：**v1.9.0**（见 [Releases](https://github.com/U1s1-king/fig-studio/releases)）。
 
-当前版本：**v1.8.0**（见 [Releases](https://github.com/U1s1-king/fig-studio/releases)）。
+> 原型播放的已知边界：交互组件状态切换（`SWAP_STATE` / Change to）、变量与条件动作暂不支持；Smart Animate 暂按溶解转场降级处理；`SCROLL_TO` 目前直接定位，不做滚动补间动画。交付模板里的颜色来自页面可见填充 / 描边 / 渐变色，组件内部文案与颜色以设计稿和组件页面为准。
 
-> 原型播放的已知边界：交互组件状态切换（`SWAP_STATE` / Change to）、变量与条件动作暂不支持；Smart Animate 暂按溶解转场降级处理；`SCROLL_TO` 目前直接定位，不做滚动补间动画。
+<div align="center">
+<img src="docs/readme/divider.svg" width="100%" alt="Animated divider">
+</div>
 
 ## 技术栈
 
@@ -224,6 +340,10 @@ node src/server.js "D:\某文件.fig"   # 启动时直接解析
 
 ---
 
+<div align="center">
+<img src="docs/readme/divider.svg" width="100%" alt="Animated divider">
+</div>
+
 ## 原型播放与动效
 
 播放器既按 `.fig` 原型配置播放，也把「可实现的动效」写进交付提示词：
@@ -240,10 +360,6 @@ node src/server.js "D:\某文件.fig"   # 启动时直接解析
 
 没有配置交互的 `.fig` 会自动按幻灯片播放。原型里标记为 `INSTANT` 的交互，提示词也会要求不要强加动画。
 
-![原型播放动效：Start → Signup-1 → Signup-2](docs/screenshots/13-player-flow.gif)
-
-> 上图为 Spotify 样例稿在桌面版高保真播放器中的真实点击流程（Start → Signup-1 → Signup-2），包含转场、限高视口滚动和几何热区。
-
 ---
 
 ## 四、打包单文件 exe
@@ -255,7 +371,7 @@ npm run build
 # 等价于 node scripts/build.js
 ```
 
-产物：`dist\Figma解析工作台.exe`（约 99 MB，单文件，内含 Node 运行时 + 前端资源 + 内置图标）。
+产物：`dist\Figma解析工作台.exe`（约 54 MB，单文件，内含 Node 运行时 + 前端资源 + 内置图标）。
 
 打包原理（不需要联网、不需要 npm install）：
 
@@ -305,7 +421,7 @@ npm run web:deploy
 | 组件 | 组件缩略预览、尺寸、使用次数、文案、变体，按文件夹分组、可搜索 |
 | 图层结构 | 完整节点树 + 搜索，点节点看属性，可在预览里高亮 |
 | 图片资源 | 缩略图、尺寸、体积、引用次数，可筛未引用 |
-| 原始数据 | 提炼.md / outline.txt / screens-text.md / JSON / schema.txt，以及每个页面的「交付模板」页面标准 / 提示词在线查看和下载 |
+| 原始数据 | 提炼.md / outline.txt / screens-text.md / JSON / schema.txt；「交付模板」含全局总览、全局提示词、每页标准与通用 / React / Vue / 原生 HTML 四套提示词，全部在线查看 / 下载 |
 
 ### 导出产物
 
@@ -320,7 +436,7 @@ npm run web:deploy
 | `设计标准.json` / `组件.json` / `页面.json` / `资源.json` | 结构化数据 |
 | `outline.txt` | 完整节点树（含累乘后的绝对坐标） |
 | `screens-text.md` | 按页面与画板分组的全部文案 |
-| `交付模板/` | 每个页面一份「页面标准」和一份「页面实现提示词」（可直接用于前端联调 / AI 编码） |
+| `交付模板/` | 全局交付总览 + 全局实现提示词 + 索引；每页一份「页面标准」和 4 套技术栈提示词（通用 / React / Vue / 原生 HTML），可直接用于前端联调 / AI 编码 |
 | `export.json` | 完整文档 JSON（去掉二进制大字段） |
 | `schema.txt` | 从 `.fig` 里提取的 Kiwi Schema |
 | `images/` | 原样导出的全部图片（SHA-1 命名） |
@@ -461,7 +577,7 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 看 exe 目录下 `.runtime\server.log` 和 `.runtime\launcher.log`；也可以手动把 `http://127.0.0.1:7788/` 粘到浏览器。
 
 **Q：exe 多大？为什么还要解压 `.runtime`？**
-v1.8.0 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：Node 运行时、应用 `app.cjs`、OpenPencil 渲染引擎 + WASM + 字体。首次启动解压到 `.runtime\`（约 130 MB）。不想带运行时可以用源码方式跑 `node src/server.js`。
+v1.9.0 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：Node 运行时、应用 `app.cjs`、OpenPencil 渲染引擎 + WASM + 字体。首次启动解压到 `.runtime\`（约 130 MB）。不想带运行时可以用源码方式跑 `node src/server.js`。
 
 **Q：`.runtime` 能删吗？**
 能。删掉后下次启动会重新解压（几秒）。
@@ -491,3 +607,11 @@ v1.8.0 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：
 - 桌面运行时内含 Node.js（MIT）与 Microsoft WebView2 SDK（见 `vendor/webview2/`）
 - Figma 是 Figma, Inc. 的商标，本项目与 Figma 官方无关；只处理你自己导出的本地 `.fig` 文件
 仓库作者@U1s1-king
+
+<div align="center">
+
+<img src="docs/readme/footer.svg" width="100%" alt="FIG STUDIO — built for design and code">
+
+<sub>BUILT FOR DESIGN → CODE</sub>
+
+</div>

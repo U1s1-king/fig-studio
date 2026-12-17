@@ -286,8 +286,10 @@ function exportJob(job) {
   writeIf(job, dir, 'screens-text.md', fd.buildScreens(doc.msg));
   writeIf(job, dir, 'schema.txt', doc.schemaText);
 
-  /* 前端交付模板：每个页面一份标准文档 + 一份可直接使用的提示词 */
+  /* 前端交付模板：全局总览 + 每页标准 + 多套提示词 */
   const hf = handoffOf(job);
+  const handoffDir = path.join(dir, '交付模板');
+  fs.rmSync(handoffDir, { recursive: true, force: true });
   for (const f of hf.files) {
     const dest = path.join(dir, f.name);
     ensureDir(path.dirname(dest));
@@ -553,7 +555,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET' && sub === 'file') {
         const name = u.searchParams.get('name') || '';
         const allow = ['report.md', '提炼.md', 'outline.txt', 'screens-text.md', 'schema.txt', '设计标准.json', '组件.json', '页面.json', '资源.json'];
-        const isHandoff = /^交付模板\/[^/\\]+\.md$/.test(name);
+        const isHandoff = /^交付模板\/(?:[^/\\]+\/)*[^/\\]+\.md$/.test(name);
         if (allow.indexOf(name) < 0 && !isHandoff) { res.writeHead(403); return res.end(); }
         try {
           if (!job.exportDir || !fs.existsSync(path.join(job.exportDir, name))) exportJob(job);

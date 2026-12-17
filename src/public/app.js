@@ -1085,14 +1085,19 @@ function renderRaw() {
   html += '</div>';
   const hf = state.data.handoff || [];
   if (hf.length) {
-    html += '<div class="section-title"><h2>交付模板</h2><span class="sub">每个页面一份「页面标准」+ 一份可直接复制的实现提示词，用于前端联调 / AI 编码交付（含动效与验收清单）</span></div><div class="raw-grid">';
+    html += '<div class="section-title"><h2>交付模板</h2><span class="sub">全局总览 + 每页「页面标准」+ 通用 / React / Vue / 原生 HTML 多套提示词（含动效与验收清单）</span></div><div class="raw-grid">';
     for (const f of hf) {
-      const desc = f.kind === 'index' ? '交付模板索引（所有页面）'
-        : (f.kind === 'prompt' ? '实现提示词 · ' + (f.page || '') + '（含动效/验收清单）'
-          : '页面交付标准 · ' + (f.page || ''));
-      html += '<div class="raw-card"><b>' + esc(f.name) + '</b><span>' + esc(desc) + '</span><div class="row">' +
+      const label = f.kind === 'index' ? '交付模板索引'
+        : (f.kind === 'overview' ? '全局交付总览'
+          : (f.kind === 'prompt-global' ? '全局实现提示词'
+            : ((f.page || '') + ' · ' + (f.title || (f.kind === 'prompt' ? '实现提示词' : '页面标准')))));
+      const desc = f.kind === 'index' ? '所有交付文件索引'
+        : (f.kind === 'overview' ? '全局设计标准 / 页面 / 组件 / 流程 / 模板矩阵'
+          : (f.kind === 'prompt-global' ? '整份稿子的实施顺序与动效原则'
+            : (f.kind === 'prompt' ? f.name.split('/').pop() : '页面交付标准')));
+      html += '<div class="raw-card"><b>' + esc(label) + '</b><span>' + esc(desc) + '</span><div class="row">' +
         '<button class="btn tiny" data-view-file="' + esc(f.name) + '">查看</button>' +
-        '<a class="btn tiny ghost" style="text-decoration:none" href="' + (LOCAL ? LOCAL.fileDownloadUrl(f.name) : jobBase() + '/file?name=' + encodeURIComponent(f.name)) + '" download="' + esc(f.name) + '">下载</a></div></div>';
+        '<a class="btn tiny ghost" style="text-decoration:none" href="' + (LOCAL ? LOCAL.fileDownloadUrl(f.name) : jobBase() + '/file?name=' + encodeURIComponent(f.name)) + '" download="' + esc(f.name.split('/').pop()) + '">下载</a></div></div>';
     }
     html += '</div>';
   }

@@ -647,6 +647,7 @@ class ShellForm : Form
 
     const int WM_NCHITTEST = 0x0084;
     const int WM_GETMINMAXINFO = 0x0024;
+    const int WM_NCCALCSIZE = 0x0083;
     const int WM_NCPAINT = 0x0085;
     const int WM_NCACTIVATE = 0x0086;
 
@@ -667,17 +668,19 @@ class ShellForm : Form
         ApplyDwmChrome(Handle);
     }
 
-    /* Win11：去掉系统给无边框窗口画的 1px 描边/焦点边框，并启用圆角 */
+    /* Win10/Win11：彻底关闭 DWM 给窗口画的外框（细线/阴影/圆角），实现真正无边框 */
     static void ApplyDwmChrome(IntPtr h)
     {
         try
         {
             int dark = 1;
             DwmSetWindowAttribute(h, 20, ref dark, sizeof(int)); /* DWMWA_USE_IMMERSIVE_DARK_MODE */
-            int round = 2;
-            DwmSetWindowAttribute(h, 33, ref round, sizeof(int)); /* DWMWA_WINDOW_CORNER_PREFERENCE = ROUND */
             int none = unchecked((int)0xFFFFFFFE);
-            DwmSetWindowAttribute(h, 34, ref none, sizeof(int)); /* DWMWA_BORDER_COLOR = NONE */
+            DwmSetWindowAttribute(h, 34, ref none, sizeof(int)); /* DWMWA_BORDER_COLOR = NONE（Win11） */
+            int noRound = 1;
+            DwmSetWindowAttribute(h, 33, ref noRound, sizeof(int)); /* DWMWA_WINDOW_CORNER_PREFERENCE = DONOTROUND */
+            int ncrp = 1;
+            DwmSetWindowAttribute(h, 2, ref ncrp, sizeof(int)); /* DWMWA_NCRENDERING_POLICY = DISABLED（Win10/11 通用，去掉系统描边与阴影） */
         }
         catch { }
     }
@@ -696,36 +699,10 @@ class ShellForm : Form
 
     protected override void WndProc(ref Message m)
     {
-        /* 无边框窗口的边缘由系统画成浅色细线（Win10/Win11 主题），这里统一涂成深色，
-           全屏（最大化）时也不会再出现顶部/右侧的白边 */
-        if (m.Msg == WM_NCPAINT)
+        /* 客户区覆盖整个窗口：去掉 WS_THICKFRAME 带来的系统非客户区（窗口边框/标题栏残留） */
+        if (m.Msg == WM_NCCALCSIZE && m.WParam != IntPtr.Zero)
         {
-            base.WndProc(ref m);
-            try
-            {
-                IntPtr hdc = GetWindowDC(m.HWnd);
-                if (hdc != IntPtr.Zero)
-                {
-                    int t = 10;
-                    using (Graphics g = Graphics.FromHdc(hdc))
-                    using (Brush b = new SolidBrush(BackColor))
-                    {
-                        g.FillRectangle(b, 0, 0, Width, t);
-                        g.FillRectangle(b, 0, Height - t, Width, t);
-                        g.FillRectangle(b, 0, 0, t, Height);
-                        g.FillRectangle(b, Width - t, 0, t, Height);
-                    }
-                    ReleaseDC(m.HWnd, hdc);
-                }
-            }
-            catch { }
             m.Result = IntPtr.Zero;
-            return;
-        }
-        if (m.Msg == WM_NCACTIVATE)
-        {
-            base.WndProc(ref m);
-            m.Result = (IntPtr)1;
             return;
         }
         if (m.Msg == WM_NCHITTEST)
@@ -819,6 +796,10 @@ class SplashForm : Form
         {
             int round = 2;
             DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int));
+            int none = unchecked((int)0xFFFFFFFE);
+            DwmSetWindowAttribute(Handle, 34, ref none, sizeof(int));
+            int ncrp = 1;
+            DwmSetWindowAttribute(Handle, 2, ref ncrp, sizeof(int));
         }
         catch { }
     }

@@ -296,7 +296,7 @@ function onParsed(data) {
   if (!LOCAL) {
     fetch(jobBase() + '/op/status').then(r => r.json()).then(st => {
       state.opAvailable = !!(st && st.available);
-      if (state.tab === 'editor' || state.tab === 'preview') render();
+      if (state.tab === 'editor' || state.tab === 'preview' || state.tab === 'canvas') render();
     }).catch(() => { });
   }
   toast('解析完成 · ' + data.elapsedMs + ' ms');
@@ -608,7 +608,7 @@ function renderCanvas() {
       } else {
         inner = '<iframe loading="lazy" scrolling="no" src="' + previewSrc(f.id, 1) + '" style="width:' + f.w + 'px;height:' + f.h + 'px"></iframe>';
       }
-      framesHtml.push('<div class="cv-frame" data-open-frame="' + esc(f.id) + '" style="left:' + item.x + 'px;top:' + item.y + 'px;width:' + f.w + 'px;height:' + f.h + 'px">' +
+      framesHtml.push('<div class="cv-frame" data-open-frame="' + esc(f.id) + '"' + (f.kind !== 'image' ? ' data-hq-frame="' + esc(f.id) + '"' : '') + ' style="left:' + item.x + 'px;top:' + item.y + 'px;width:' + f.w + 'px;height:' + f.h + 'px">' +
         '<div class="cv-label"><b>' + esc(normFrameName(f.name)) + '</b><span>' + f.w + '×' + f.h + '</span></div>' +
         '<div class="cv-frame-body" style="width:' + f.w + 'px;height:' + f.h + 'px">' + inner + '</div></div>');
     }
@@ -640,7 +640,7 @@ function renderCanvas() {
     '</div>' +
     '<div class="canvas-viewport" id="canvasViewport">' +
       '<div class="canvas-world" id="canvasWorld" data-w="' + worldW + '" data-h="' + worldH + '" style="width:' + worldW + 'px;height:' + worldH + 'px">' + html + '</div>' +
-      '<div class="canvas-hint">拖动平移 · Ctrl/⌘+滚轮缩放 · 点击画板打开</div>' +
+      '<div class="canvas-hint">拖动平移 · Ctrl/⌘+滚轮缩放 · 点击画板打开' + (!LOCAL ? ' · 放大后自动切换高保真' : '') + '</div>' +
     '</div>' +
   '</div>';
 }
@@ -652,12 +652,62 @@ function bindCanvas() {
   const cv = state.canvas;
   const worldW = Number(world.dataset.w) || 1000;
   const worldH = Number(world.dataset.h) || 700;
+
+  /* 放大到可读尺寸后，自动把可见画板换成 OpenPencil 高保真 PNG（桌面版），并发 2 张 */
+  let hqQueue = [], hqActive = 0, hqTimer = null;
+  function processHq() {
+    while (hqActive < 2 && hqQueue.length) {
+      const el = hqQueue.shift();
+      if (!el || !el.isConnected) { if (el) delete el.dataset.hqLoading; continue; }
+      const id = el.getAttribute('data-hq-frame');
+      const img = new Image();
+      hqActive++;
+      img.onload = function () {
+        hqActive--;
+        if (el.isConnected) {
+          const body = el.querySelector('.cv-frame-body');
+          if (body) { body.innerHTML = ''; body.appendChild(img); img.className = 'cv-hq'; }
+          el.dataset.hqLoaded = '1';
+          delete el.dataset.hqLoading;
+        }
+        processHq();
+      };
+      img.onerror = function () {
+        hqActive--;
+        if (el.isConnected) { el.dataset.hqFail = '1'; delete el.dataset.hqLoading; }
+        processHq();
+      };
+      img.alt = '';
+      img.draggable = false;
+      img.src = jobBase() + '/op/render?node=' + encodeURIComponent(id) + '&format=png&scale=1';
+    }
+  }
+  function loadVisibleHq() {
+    if (LOCAL || !state.opAvailable) return;
+    const vr = vp.getBoundingClientRect();
+    const nodes = vp.querySelectorAll('.cv-frame[data-hq-frame]');
+    for (const el of nodes) {
+      if (el.dataset.hqLoaded === '1' || el.dataset.hqLoading === '1' || el.dataset.hqFail === '1') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 180) continue;
+      if (r.right < vr.left - 120 || r.left > vr.right + 120 || r.bottom < vr.top - 120 || r.top > vr.bottom + 120) continue;
+      el.dataset.hqLoading = '1';
+      hqQueue.push(el);
+    }
+    processHq();
+  }
+  function scheduleHq() {
+    if (hqTimer) clearTimeout(hqTimer);
+    hqTimer = setTimeout(function () { hqTimer = null; loadVisibleHq(); }, 160);
+  }
+
   function apply() {
     if (!world.isConnected) return;
     world.style.transform = 'translate(' + cv.x + 'px,' + cv.y + 'px) scale(' + cv.zoom + ')';
     world.dataset.w = worldW; world.dataset.h = worldH;
     const z = document.querySelector('[data-canvas-zoom]');
     if (z) z.textContent = Math.round(cv.zoom * 100) + '%';
+    scheduleHq();
   }
   function fit() {
     const vw = vp.clientWidth || 1000, vh = vp.clientHeight || 700;

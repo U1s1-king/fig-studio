@@ -13,7 +13,7 @@
 - **图片资源**：全部内嵌图片的尺寸、体积、引用关系
 - **内置编辑器**：解析后直接在界面里改文字/颜色/字号/圆角/透明度/位置，实时预览，可导出修改后的 HTML 和修改记录
 - **高保真预览（桌面版）**：内置 [OpenPencil](https://openpencil.dev) 的 `.fig` 渲染引擎（Skia / CanvasKit），画板可一键切换「高保真」，按需渲染并可下载 PNG / SVG
-- **原型播放（类似 XD 预览）**：读取 `.fig` 里自带的原型交互（`prototypeInteractions`），全屏播放 —— 点击热区跳转目标画板、带渐变/滑动过渡、Backspace 返回上一屏、← → 切换画板、Esc 退出；没有原型交互的文件自动当幻灯片播放
+- **原型播放（类似 XD / Figma 预览）**：读取 `.fig` 的 `prototypeInteractions` / `prototypeStartingPoint`。支持点击、悬停、按下、鼠标进入/离开、按下/抬起、拖拽、延时、键盘等触发器；跳转、打开/替换/关闭叠加层、返回、打开 URL、滚动到等动作；溶解、淡入淡出、滑入/滑出、移入/移出、推入等转场与缓动时长；多起始流程选择；滚轮滚动与 `SCROLL_TO`；桌面版还会在播放时自动叠加 OpenPencil 高保真画面（iframe 透明化后仍负责命中与事件）。没有交互的文件自动当幻灯片播放
 - **一键导出**：`提炼.md`、结构化 JSON、节点树、图片、可双击打开的离线 `预览.html`
 
 桌面版全程离线：文件只在本机解析，不上传、不需要 Figma 账号、不联网。在线版只需第一次加载网页，`.fig` 也只在浏览器内存里解析、不上传。
@@ -37,7 +37,9 @@
 - 在「近似渲染 / 高保真渲染」之间切换看稿；内置编辑器可以快速改文案 / 样式并导出；一键「播放」以原型交互或幻灯片方式预览
 - 桌面版完全离线可用，不需要 Figma 账号
 
-当前版本：**v1.4.0**（见 [Releases](https://github.com/U1s1-king/fig-studio/releases)）。
+当前版本：**v1.5.0**（见 [Releases](https://github.com/U1s1-king/fig-studio/releases)）。
+
+> 原型播放的已知边界：交互组件状态切换（`SWAP_STATE` / Change to）、变量与条件动作暂不支持；Smart Animate 暂按溶解转场降级处理；`SCROLL_TO` 目前直接定位，不做滚动补间动画。
 
 ## 技术栈
 
@@ -405,6 +407,8 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 - [open-pencil/open-pencil](https://github.com/open-pencil/open-pencil) —— 开源 Figma 兼容编辑器；**桌面版内置了它的渲染引擎**（`vendor/openpencil/`，MIT）
 - [FigFig](https://lobehub.com/zh/mcp/qingyumin-figfig) —— 中文的本地 `.fig` 只读查看器
 - [bernaferrari/FigmaToCode](https://github.com/bernaferrari/FigmaToCode) —— Figma → HTML/Tailwind/Flutter 代码
+- [deepfounder-ai/desigma](https://github.com/deepfounder-ai/desigma)（MIT / Apache-2.0）—— 其原型播放（trigger / action / overlay / scroll / Smart Animate 语义）是 v1.5.0 播放器设计的重要参考
+- [baxyz/folioscope](https://github.com/baxyz/folioscope)（AGPL-3.0-or-later）—— 只作为 `.fig` 原型交互字段与播放行为的参考（未包含其任何代码；本项目仍为 MIT）
 
 ---
 
@@ -414,7 +418,7 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 看 exe 目录下 `.runtime\server.log` 和 `.runtime\launcher.log`；也可以手动把 `http://127.0.0.1:7788/` 粘到浏览器。
 
 **Q：exe 多大？为什么还要解压 `.runtime`？**
-v1.4.0 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：Node 运行时、应用 `app.cjs`、OpenPencil 渲染引擎 + WASM + 字体。首次启动解压到 `.runtime\`（约 130 MB）。不想带运行时可以用源码方式跑 `node src/server.js`。
+v1.5.0 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：Node 运行时、应用 `app.cjs`、OpenPencil 渲染引擎 + WASM + 字体。首次启动解压到 `.runtime\`（约 130 MB）。不想带运行时可以用源码方式跑 `node src/server.js`。
 
 **Q：`.runtime` 能删吗？**
 能。删掉后下次启动会重新解压（几秒）。

@@ -679,6 +679,7 @@ const EDIT_SCRIPT = `
       };
     };
     document.addEventListener('click', function (e) {
+      if (suppressClick) { suppressClick = false; return; }
       var el = e.target && e.target.closest ? e.target.closest('.fn[data-id]') : null;
       if (!el) {
         /* 点在空白处：播放模式下可用于翻页 */
@@ -703,6 +704,166 @@ const EDIT_SCRIPT = `
       }
       if (d.type === 'fig-play:stop') document.body.classList.remove('fig-playing');
     });
+
+    /* ---------- 播放模式：热区指针/键盘事件回传父页面 ---------- */
+    var pressHot = null;
+    var dragState = null;
+    var suppressClick = false;
+    function hotAt(t) {
+      return (document.body.classList.contains('fig-playing') && t && t.closest) ? t.closest('.fn.hot[data-id]') : null;
+    }
+    document.addEventListener('pointerover', function (e) {
+      if (!document.body.classList.contains('fig-playing')) return;
+      var hot = hotAt(e.target);
+      var from = hotAt(e.relatedTarget);
+      if (hot && hot !== from) parent.postMessage({ type: 'fig-play:pointer', phase: 'enter', id: hot.dataset.id }, '*');
+    }, true);
+    document.addEventListener('pointerout', function (e) {
+      if (!document.body.classList.contains('fig-playing')) return;
+      var hot = hotAt(e.target);
+      var to = hotAt(e.relatedTarget);
+      if (hot && hot !== to) parent.postMessage({ type: 'fig-play:pointer', phase: 'leave', id: hot.dataset.id }, '*');
+    }, true);
+    document.addEventListener('pointerdown', function (e) {
+      if (!document.body.classList.contains('fig-playing')) return;
+      var hot = hotAt(e.target);
+      if (!hot) return;
+      pressHot = hot.dataset.id;
+      dragState = { id: pressHot, x: e.clientX, y: e.clientY, fired: false };
+      parent.postMessage({ type: 'fig-play:pointer', phase: 'down', id: pressHot }, '*');
+    }, true);
+    document.addEventListener('pointermove', function (e) {
+      if (!document.body.classList.contains('fig-playing') || !dragState || dragState.fired) return;
+      if (Math.abs(e.clientX - dragState.x) + Math.abs(e.clientY - dragState.y) > 14) {
+        dragState.fired = true;
+        parent.postMessage({ type: 'fig-play:pointer', phase: 'dragstart', id: dragState.id }, '*');
+      }
+    }, true);
+    document.addEventListener('pointerup', function (e) {
+      if (!document.body.classList.contains('fig-playing')) return;
+      var hot = hotAt(e.target);
+      parent.postMessage({ type: 'fig-play:pointer', phase: 'up', id: hot ? hot.dataset.id : '', pressedId: pressHot || '', hadHot: !!hot }, '*');
+      if (dragState && dragState.fired) {
+        parent.postMessage({ type: 'fig-play:pointer', phase: 'dragend', id: dragState.id }, '*');
+        suppressClick = true;
+        setTimeout(function () { suppressClick = false; }, 400);
+      }
+      pressHot = null;
+      dragState = null;
+    }, true);
+    document.addEventListener('pointercancel', function () {
+      if (!document.body.classList.contains('fig-playing')) return;
+      parent.postMessage({ type: 'fig-play:pointer', phase: 'cancel', id: '', pressedId: pressHot || '', hadHot: false }, '*');
+      pressHot = null;
+      dragState = null;
+    }, true);
+    window.addEventListener('mouseout', function (e) {
+      if (e.relatedTarget || !document.body.classList.contains('fig-playing')) return;
+      parent.postMessage({ type: 'fig-play:pointer', phase: 'leaveall' }, '*');
+    }, true);
+    document.addEventListener('keydown', function (e) {
+      if (!document.body.classList.contains('fig-playing')) return;
+      parent.postMessage({
+        type: 'fig-play:key', key: e.key, code: e.code, keyCode: e.keyCode,
+        shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey
+      }, '*');
+      if (e.key === 'Escape' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === ' ' ||
+          e.key === 'Backspace' || e.key === 'PageUp' || e.key === 'PageDown') e.preventDefault();
+    }, true);
+
+    /* ---------- 播放模式：滚动画板（滚轮 + SCROLL_TO） ---------- */
+    var scrollCtx = [];
+    function scrollClamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function directKids(root) {
+      var out = [];
+      var all = root.querySelectorAll('.fn[data-id]');
+      for (var i = 0; i < all.length; i++) {
+        var el = all[i], p = el.parentElement;
+        while (p && p.classList && !p.classList.contains('fn')) p = p.parentElement;
+        if (p === root) out.push(el);
+      }
+      return out;
+    }
+    function applyScroll(ctx) {
+      if (!ctx.setup) return;
+      ctx.kids.forEach(function (k) {
+        if (k.behavior === 'FIXED_WHEN_CHILD_OF_SCROLLING_FRAME') { k.el.style.translate = ''; return; }
+        var ty = -ctx.y, tx = -ctx.x;
+        if (k.behavior === 'STICKY_SCROLLS') {
+          if (ctx.dir !== 'HORIZONTAL') ty = -Math.min(ctx.y, Math.max(0, k.base.y));
+          if (ctx.dir !== 'VERTICAL') tx = -Math.min(ctx.x, Math.max(0, k.base.x));
+        }
+        k.el.style.translate = (tx || 0) + 'px ' + (ty || 0) + 'px';
+      });
+    }
+    function initScroll(frameId, direction, behavior) {
+      var root = document.querySelector('.fn[data-id="' + frameId + '"]');
+      if (!root) return;
+      var ctx = { root: root, dir: direction || 'VERTICAL', kids: [], x: 0, y: 0, maxX: 0, maxY: 0, setup: false };
+      ctx.kids = directKids(root).map(function (el) {
+        var id = el.getAttribute('data-id');
+        return { el: el, behavior: (behavior && behavior[id]) || '', base: null };
+      });
+      ctx.measure = function () {
+        var z = parseFloat(getComputedStyle(document.body).zoom) || 1;
+        var rr = root.getBoundingClientRect();
+        var maxX = 0, maxY = 0;
+        ctx.kids.forEach(function (k) {
+          k.el.style.translate = '';
+          var r = k.el.getBoundingClientRect();
+          k.base = { x: (r.left - rr.left) / z, y: (r.top - rr.top) / z, w: r.width / z, h: r.height / z };
+          if (k.behavior !== 'FIXED_WHEN_CHILD_OF_SCROLLING_FRAME') {
+            if (k.base.x + k.base.w > maxX) maxX = k.base.x + k.base.w;
+            if (k.base.y + k.base.h > maxY) maxY = k.base.y + k.base.h;
+          }
+        });
+        ctx.maxX = Math.max(0, maxX - rr.width / z);
+        ctx.maxY = Math.max(0, maxY - rr.height / z);
+        ctx.zoom = z;
+        ctx.setup = true;
+        applyScroll(ctx);
+      };
+      root.addEventListener('wheel', function (e) {
+        if (!document.body.classList.contains('fig-playing')) return;
+        var z = ctx.zoom || 1;
+        if (ctx.dir === 'VERTICAL') ctx.y = scrollClamp(ctx.y + e.deltaY / z, 0, ctx.maxY);
+        else if (ctx.dir === 'HORIZONTAL') ctx.x = scrollClamp(ctx.x + e.deltaX / z, 0, ctx.maxX);
+        else {
+          ctx.y = scrollClamp(ctx.y + e.deltaY / z, 0, ctx.maxY);
+          ctx.x = scrollClamp(ctx.x + e.deltaX / z, 0, ctx.maxX);
+        }
+        applyScroll(ctx);
+        e.preventDefault();
+      }, { passive: false });
+      ctx.measure();
+      scrollCtx.push(ctx);
+    }
+    function scrollToNode(targetId, offset) {
+      for (var i = 0; i < scrollCtx.length; i++) {
+        var ctx = scrollCtx[i];
+        var el = ctx.root.querySelector('.fn[data-id="' + targetId + '"]');
+        if (!el) continue;
+        ctx.measure();
+        var rr = ctx.root.getBoundingClientRect();
+        var tr = el.getBoundingClientRect();
+        var z = ctx.zoom || parseFloat(getComputedStyle(document.body).zoom) || 1;
+        var naturalY = (tr.top - rr.top) / z + ctx.y;
+        var naturalX = (tr.left - rr.left) / z + ctx.x;
+        var ox = (offset && offset.x) ? Number(offset.x) : 0;
+        var oy = (offset && offset.y) ? Number(offset.y) : 0;
+        ctx.y = scrollClamp(naturalY - oy, 0, ctx.maxY);
+        ctx.x = scrollClamp(naturalX - ox, 0, ctx.maxX);
+        applyScroll(ctx);
+        return true;
+      }
+      return false;
+    }
+    window.addEventListener('message', function (e) {
+      var d = e.data || {};
+      if (d.type === 'fig-play:scrollcfg') initScroll(d.frameId, d.direction, d.behavior || {});
+      if (d.type === 'fig-play:scrollto') scrollToNode(d.target, d.offset || null);
+    });
+
     document.body.classList.add('fig-editing');
   })();
 `;

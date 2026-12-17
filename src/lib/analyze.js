@@ -42,48 +42,245 @@ function guessGroup(size, embedded) {
 }
 
 /* ---------- 原型交互（播放模式用） ---------- */
-function extractPrototype(doc) {
-  const interactions = {};
-  let total = 0;
-  const targets = new Set();
-  for (const n of (doc.msg && doc.msg.nodeChanges) || []) {
-    const list = [];
-    for (const it of n.prototypeInteractions || []) {
-      if (it.isDeleted) continue;
-      const event = (it.event && it.event.interactionType) || 'ON_CLICK';
-      for (const a of it.actions || []) {
-        const t = a.transitionNodeID;
-        if (!t || t.sessionID == null || t.localID == null) continue;
-        const target = t.sessionID + ':' + t.localID;
-        list.push({
-          event: event,
-          nav: a.navigationType || 'NAVIGATE',
-          target: target,
-          transition: a.transitionType || 'INSTANT',
-          easing: a.easingType || '',
-          duration: Number(a.transitionDuration) || 0
-        });
-        targets.add(target);
-      }
+const PROTO_NO_GUID = 4294967295;
+
+function protoGuid(g) {
+  if (!g || g.sessionID == null || g.localID == null) return null;
+  if (g.sessionID === PROTO_NO_GUID || g.localID === PROTO_NO_GUID) return null;
+  if (g.sessionID < 0 || g.localID < 0) return null;
+  return g.sessionID + ':' + g.localID;
+}
+
+/* .fig 里 prototype 时长/超时是“秒”，兼容已经存成毫秒的值 */
+function protoMs(v, fallback) {
+  const n = Number(v);
+  if (v == null || !isFinite(n)) return fallback;
+  return n <= 60 ? Math.round(n * 1000) : Math.round(n);
+}
+
+function protoEasing(a) {
+  const aliases = {
+    EASE_IN: 'IN_CUBIC', EASE_OUT: 'OUT_CUBIC', EASE_IN_AND_OUT: 'INOUT_CUBIC', EASE_IN_OUT: 'INOUT_CUBIC',
+    EASE_IN_BACK: 'IN_BACK_CUBIC', EASE_OUT_BACK: 'OUT_BACK_CUBIC',
+    EASE_IN_AND_OUT_BACK: 'INOUT_BACK_CUBIC', EASE_IN_OUT_BACK: 'INOUT_BACK_CUBIC',
+    CUSTOM_CUBIC_BEZIER: 'CUSTOM_CUBIC',
+    GENTLE: 'GENTLE_SPRING', QUICK: 'QUICK_SPRING', BOUNCY: 'BOUNCY_SPRING', SLOW: 'SLOW_SPRING'
+  };
+  let type = a.easingType || 'OUT_CUBIC';
+  type = aliases[type] || type;
+  const out = { type: type };
+  if (Array.isArray(a.easingFunction) && a.easingFunction.length >= 4) {
+    out.cubic = a.easingFunction.slice(0, 4).map(Number);
+  }
+  return out;
+}
+
+/* 归一化转场：type + direction（IN/PUSH 的 direction 是“从哪边进来”，OUT 是“往哪边出去”） */
+function protoTransition(a) {
+  let raw = a.transitionType;
+  if (raw == null) raw = a.transitionShouldSmartAnimate ? 'SMART_ANIMATE' : 'INSTANT_TRANSITION';
+  raw = String(raw);
+  if (raw === 'INSTANT' || raw === 'NONE') raw = 'INSTANT_TRANSITION';
+  let kind = null, dir = null, m;
+  if (raw === 'INSTANT_TRANSITION') kind = 'INSTANT';
+  else if (raw === 'DISSOLVE') kind = 'DISSOLVE';
+  else if (raw === 'FADE') kind = 'FADE';
+  else if (raw === 'SMART_ANIMATE' || raw === 'MAGIC_MOVE' || raw === 'SCROLL_ANIMATE') kind = 'SMART_ANIMATE';
+  else if ((m = /^SLIDE_FROM_(LEFT|RIGHT|TOP|BOTTOM)$/.exec(raw))) { kind = 'SLIDE_IN'; dir = m[1].toLowerCase(); }
+  else if ((m = /^SLIDE_OUT_TO_(LEFT|RIGHT|TOP|BOTTOM)$/.exec(raw))) { kind = 'SLIDE_OUT'; dir = m[1].toLowerCase(); }
+  else if ((m = /^PUSH_FROM_(LEFT|RIGHT|TOP|BOTTOM)$/.exec(raw))) { kind = 'PUSH'; dir = m[1].toLowerCase(); }
+  else if ((m = /^MOVE_FROM_(LEFT|RIGHT|TOP|BOTTOM)$/.exec(raw))) { kind = 'MOVE_IN'; dir = m[1].toLowerCase(); }
+  else if ((m = /^MOVE_OUT_TO_(LEFT|RIGHT|TOP|BOTTOM)$/.exec(raw))) { kind = 'MOVE_OUT'; dir = m[1].toLowerCase(); }
+  else if (raw === 'SLIDE_IN' || raw === 'SLIDE_OUT' || raw === 'MOVE_IN' || raw === 'MOVE_OUT' || raw === 'PUSH') {
+    kind = raw;
+    const d = a.transitionDirection || a.direction;
+    if (d) {
+      const dd = String(d).toLowerCase().replace(/^from_|^to_/, '');
+      if (['left', 'right', 'top', 'bottom'].indexOf(dd) >= 0) dir = dd;
     }
+  } else {
+    kind = 'DISSOLVE';
+  }
+  if ((kind === 'SLIDE_IN' || kind === 'MOVE_IN' || kind === 'PUSH') && !dir) dir = 'right';
+  if ((kind === 'SLIDE_OUT' || kind === 'MOVE_OUT') && !dir) dir = 'left';
+  const duration = kind === 'INSTANT' ? 0 : Math.max(0, protoMs(a.transitionDuration, 300));
+  return { type: kind, direction: dir, duration: duration, easing: protoEasing(a) };
+}
+
+function protoAction(a) {
+  if (!a) return null;
+  const conn = a.connectionType || (a.navigationType ? 'INTERNAL_NODE' : (a.connectionURL ? 'URL' : 'NONE'));
+  if (conn === 'NONE') return null;
+  if (conn === 'BACK') return { type: 'BACK' };
+  if (conn === 'CLOSE') return { type: 'CLOSE' };
+  if (conn === 'URL' || conn === 'EXTERNAL_URL') {
+    return { type: 'URL', url: a.connectionURL || a.url || '', newTab: a.openUrlInNewTab !== false };
+  }
+  if (conn === 'INTERNAL_NODE') {
+    const target = protoGuid(a.transitionNodeID);
+    if (!target) return null;
+    let nav = a.navigationType || 'NAVIGATE';
+    if (nav === 'BACK') return { type: 'BACK' };
+    if (nav === 'CLOSE') return { type: 'CLOSE' };
+    if (nav === 'SWAP_STATE' || nav === 'CHANGE_TO') nav = 'SWAP_STATE';
+    else if (nav !== 'NAVIGATE' && nav !== 'OVERLAY' && nav !== 'SWAP' && nav !== 'SCROLL_TO') nav = 'NAVIGATE';
+    const out = { type: 'NODE', nav: nav, target: target };
+    out.transition = protoTransition(a);
+    if (nav === 'OVERLAY' && a.overlayRelativePosition) out.relative = a.overlayRelativePosition;
+    if (nav === 'SCROLL_TO') out.offset = a.extraScrollOffset || a.scrollOffset || null;
+    if (a.transitionPreserveScroll) out.preserveScroll = true;
+    return out;
+  }
+  /* SET_VARIABLE / CONDITIONAL / 媒体控制等暂不支持 */
+  return null;
+}
+
+function protoOverlay(n) {
+  const bg = n.overlayBackgroundAppearance || n.overlayBackground;
+  if (!n.overlayPositionType && !n.overlayBackgroundInteraction && !bg && !n.overlayRelativePosition) return null;
+  let background = null;
+  if (bg) {
+    if (bg.backgroundType) {
+      background = { type: bg.backgroundType, color: bg.backgroundColor || null };
+    } else if (bg.type) {
+      /* REST 风格：overlayBackground: { type: 'COLOR', color } */
+      background = { type: bg.type === 'COLOR' ? 'SOLID_COLOR' : bg.type, color: bg.color || null };
+    }
+  }
+  return {
+    position: n.overlayPositionType || 'CENTER',
+    relative: n.overlayRelativePosition || null,
+    backgroundInteraction: n.overlayBackgroundInteraction || 'NONE',
+    background: background
+  };
+}
+
+function protoEvent(ev) {
+  const event = { trigger: 'ON_CLICK', maintained: false, delay: 0, keyCodes: [], device: '' };
+  if (ev) {
+    if (ev.interactionType && ev.interactionType !== 'NONE') event.trigger = ev.interactionType;
+    event.maintained = !!ev.interactionMaintained;
+    if (ev.transitionTimeout != null) event.delay = Math.max(0, protoMs(ev.transitionTimeout, 0));
+    const kt = ev.keyTrigger;
+    if (kt) {
+      if (Array.isArray(kt.keyCodes)) event.keyCodes = kt.keyCodes.map(Number).filter(x => isFinite(x));
+      event.device = (kt.triggerDevice || kt.device || 'KEYBOARD') + '';
+    }
+  }
+  return event;
+}
+
+function protoInteractionList(node) {
+  const out = [];
+  const raw = node.prototypeInteractions;
+  if (Array.isArray(raw) && raw.length) {
+    for (const it of raw) {
+      if (!it || it.isDeleted) continue;
+      const event = protoEvent(it.event);
+      const actions = (it.actions || []).map(protoAction).filter(Boolean);
+      if (actions.length) out.push({ event: event, actions: actions });
+    }
+    return out;
+  }
+  /* 旧版单链接字段（迁移过的文件通常已有 prototypeInteractions，这里兜底） */
+  if (node.connectionType && node.connectionType !== 'NONE') {
+    const event = protoEvent(node);
+    if (node.interactionType === 'NONE' || !node.interactionType) event.trigger = 'ON_CLICK';
+    const actions = [protoAction(node)].filter(Boolean);
+    if (actions.length) out.push({ event: event, actions: actions });
+  }
+  return out;
+}
+
+function extractPrototype(doc) {
+  const changes = (doc.msg && doc.msg.nodeChanges) || [];
+  const interactions = {};
+  const overlay = {};
+  const scroll = {};
+  const scrollBehavior = {};
+  const targets = new Set();
+  let total = 0;
+
+  for (const n of changes) {
+    if (n.scrollDirection && typeof n.scrollDirection === 'string') scroll[gk(n.guid)] = n.scrollDirection;
+    if (n.scrollBehavior && typeof n.scrollBehavior === 'string') scrollBehavior[gk(n.guid)] = n.scrollBehavior;
+    const ov = protoOverlay(n);
+    if (ov) overlay[gk(n.guid)] = ov;
+    const list = protoInteractionList(n);
     if (list.length) {
       interactions[gk(n.guid)] = list;
       total += list.length;
+      for (const it of list) for (const a of it.actions) if (a.target) targets.add(a.target);
     }
   }
-  const changes = (doc.msg && doc.msg.nodeChanges) || [];
-  const starts = changes.filter(n => n.prototypeStartingPoint).map(n => ({
-    id: gk(n.guid),
-    name: n.name,
-    flow: (n.prototypeStartingPoint && n.prototypeStartingPoint.name) || ''
-  }));
+
+  const pageOf = id => {
+    let cur = doc.byId.get(id), guard = 0;
+    while (cur && guard++ < 100) {
+      if (cur.type === 'CANVAS') return cur;
+      const p = cur.parentIndex && cur.parentIndex.guid;
+      cur = p ? doc.byId.get(gk(p)) : null;
+    }
+    return null;
+  };
+
+  const starts = [];
+  const pagesWithFlow = new Set();
+  for (const n of changes) {
+    if (!n.prototypeStartingPoint) continue;
+    const page = pageOf(gk(n.guid));
+    if (page && page.internalOnly) continue;
+    const sp = n.prototypeStartingPoint;
+    starts.push({
+      id: gk(n.guid), name: n.name || '',
+      flow: sp.name || '', description: sp.description || '', position: sp.position || '',
+      pageId: page ? gk(page.guid) : '', pageName: page ? (page.name || '') : ''
+    });
+    if (page) pagesWithFlow.add(gk(page.guid));
+  }
+  /* 旧文件：起始画板写在页面的 prototypeStartNodeID 上 */
+  for (const n of changes) {
+    if (n.type !== 'CANVAS' || n.internalOnly) continue;
+    const pid = gk(n.guid);
+    if (pagesWithFlow.has(pid)) continue;
+    const startId = n.prototypeStartNodeID ? gk(n.prototypeStartNodeID) : '';
+    if (!startId) continue;
+    const target = doc.byId.get(startId);
+    if (!target) continue;
+    starts.push({ id: startId, name: target.name || '', flow: '', description: '', position: '', pageId: pid, pageName: n.name || '' });
+    pagesWithFlow.add(pid);
+  }
+
+  /* 旧字段：节点上的 flowStartingPoint / isFlowStartingPoint */
+  for (const n of changes) {
+    const fl = n.flowStartingPoint != null ? n.flowStartingPoint : n.isFlowStartingPoint;
+    if (fl == null || fl === false) continue;
+    if (starts.some(s => s.id === gk(n.guid))) continue;
+    const page = pageOf(gk(n.guid));
+    starts.push({
+      id: gk(n.guid), name: n.name || '',
+      flow: (fl && typeof fl === 'object' ? (fl.name || '') : (typeof fl === 'string' ? fl : '')),
+      description: '', position: '', pageId: page ? gk(page.guid) : '', pageName: page ? (page.name || '') : ''
+    });
+  }
+
   const devNode = changes.find(n => n.prototypeDevice && n.prototypeDevice.type);
+  const device = devNode ? {
+    type: devNode.prototypeDevice.type,
+    size: devNode.prototypeDevice.size || null,
+    presetIdentifier: devNode.prototypeDevice.presetIdentifier || '',
+    rotation: devNode.prototypeDevice.rotation || 'NONE'
+  } : null;
+
   return {
     interactions: interactions,
     total: total,
     targets: Array.from(targets),
     starts: starts,
-    device: devNode ? devNode.prototypeDevice : null
+    device: device,
+    overlay: overlay,
+    scroll: scroll,
+    scrollBehavior: scrollBehavior
   };
 }
 

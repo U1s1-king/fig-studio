@@ -74,7 +74,7 @@ const MOTION_LIST = [
 const PAGE_STANDARD_TEMPLATE = `# {{pageName}} · 前端交付标准
 
 > 来源：\`{{fileName}}.fig\` · 页面：\`{{pageName}}\` · 画板：{{frameCount}} 个
-> 本文件由 fig-studio 内置「页面标准文档模板」生成；同一页面还提供多套实现提示词：{{promptLinks}}
+> 本文件由 Handoff 内置「页面标准文档模板」生成；同一页面还提供多套实现提示词：{{promptLinks}}
 
 ## 1. 页面结构
 
@@ -118,7 +118,7 @@ const PAGE_STANDARD_TEMPLATE = `# {{pageName}} · 前端交付标准
 const PAGE_PROMPT_TEMPLATE = `# {{pageName}} · 页面实现提示词（{{variantName}}）
 
 > 来源：\`{{fileName}}.fig\` · 页面：\`{{pageName}}\` · 画板：{{frameCount}} 个
-> 本文件由 fig-studio 内置「页面提示词模板」生成（{{variantName}}）；配套标准：\`{{standardFile}}\`
+> 本文件由 Handoff 内置「页面提示词模板」生成（{{variantName}}）；配套标准：\`{{standardFile}}\`
 
 ## 技术栈
 
@@ -175,7 +175,7 @@ const PAGE_PROMPT_TEMPLATE = `# {{pageName}} · 页面实现提示词（{{varian
 const GLOBAL_OVERVIEW_TEMPLATE = `# {{fileName}} · 全局前端交付总览
 
 > 来源：\`{{fileName}}.fig\` · 页面：{{pageCount}} 个 · 画板：{{frameCount}} 个 · 节点：{{nodeCount}} 个
-> 本文件由 fig-studio 内置「全局交付模板」生成；页面级文档见 {{pageTableNote}}
+> 本文件由 Handoff 内置「全局交付模板」生成；页面级文档见 {{pageTableNote}}
 
 ## 1. 这份稿子里有什么
 
@@ -247,7 +247,7 @@ const GLOBAL_OVERVIEW_TEMPLATE = `# {{fileName}} · 全局前端交付总览
 
 const GLOBAL_PROMPT_TEMPLATE = `# {{fileName}} · 全局项目实现提示词
 
-> 本文件由 fig-studio 内置「全局提示词模板」生成；先读 \`00-全局交付总览.md\` 与各页面的 \`页面标准.md\`。
+> 本文件由 Handoff 内置「全局提示词模板」生成；先读 \`00-全局交付总览.md\` 与各页面的 \`页面标准.md\`。
 
 ## 可直接复制的提示词
 
@@ -280,7 +280,7 @@ const GLOBAL_PROMPT_TEMPLATE = `# {{fileName}} · 全局项目实现提示词
 
 const INDEX_TEMPLATE = `# 前端交付模板索引
 
-> 由 fig-studio 内置交付模板库生成。每份稿子包含：全局总览 + 全局提示词 + 每页的标准文档 + 多套技术栈提示词。
+> 由 Handoff 内置交付模板库生成。每份稿子包含：全局总览 + 全局提示词 + 每页的标准文档 + 多套技术栈提示词。
 > 使用顺序：全局总览 → 页面标准 → 对应技术栈的页面提示词 → 前端 / AI 编码交付。
 
 ## 全局文档

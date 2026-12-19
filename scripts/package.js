@@ -3,7 +3,7 @@
  * scripts/package.js
  * ------------------------------------------------------------
  * 打包一个可直接分发的 Windows 压缩包：
- *   dist/fig-studio-<version>-win64.zip
+ *   dist/handoff-<version>-win64.zip
  *
  * 内容：单文件 exe + 使用说明 + README + LICENSE
  * 依赖 vendored fflate（不引第三方 npm 包）。
@@ -18,8 +18,8 @@ const ROOT = path.join(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 const pkg = require(path.join(ROOT, 'package.json'));
 const VERSION = pkg.version;
-const EXE = process.env.PKG_EXE ? path.resolve(process.env.PKG_EXE) : path.join(DIST, 'Figma解析工作台.exe');
-const OUT = path.join(DIST, 'fig-studio-' + VERSION + '-win64.zip');
+const EXE = process.env.PKG_EXE ? path.resolve(process.env.PKG_EXE) : path.join(DIST, 'Handoff.exe');
+const OUT = path.join(DIST, 'handoff-' + VERSION + '-win64.zip');
 
 if (!fs.existsSync(EXE)) {
   console.error('找不到 ' + EXE + '，先运行 npm run build 生成 exe');
@@ -27,10 +27,10 @@ if (!fs.existsSync(EXE)) {
 }
 
 const readme = [
-  'FIG 解析工作台 v' + VERSION,
+  'Handoff v' + VERSION,
   '==============================',
   '',
-  '双击「Figma解析工作台.exe」即可启动（不需要安装 Node，也不需要管理员权限）。',
+  '双击「Handoff.exe」即可启动（不需要安装 Node，也不需要管理员权限）。',
   '',
   '它会：',
   '  1. 启动本地服务并自动打开一个 Edge/Chrome 应用窗口；',
@@ -51,7 +51,7 @@ const readme = [
 
 const files = {
   '使用说明.txt': Buffer.from(readme, 'utf8'),
-  'Figma解析工作台.exe': fs.readFileSync(EXE)
+  'Handoff.exe': fs.readFileSync(EXE)
 };
 for (const extra of ['README.md', 'LICENSE']) {
   const p = path.join(ROOT, extra);

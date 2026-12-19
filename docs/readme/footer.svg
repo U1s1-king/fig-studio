@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 150" role="img" aria-label="FIG STUDIO — built for design and code">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 150" role="img" aria-label="HANDOFF — built for design and code">
   <defs>
     <linearGradient id="fline" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0%" stop-color="#7c5cff" stop-opacity="0"/>
@@ -17,7 +17,7 @@
     <circle cx="860" cy="98" r="2.5"><animate attributeName="cy" values="98;86;98" dur="4.6s" repeatCount="indefinite"/></circle>
     <circle cx="1040" cy="112" r="3" fill="#22d3ee"><animate attributeName="cy" values="112;122;112" dur="5.2s" repeatCount="indefinite"/></circle>
   </g>
-  <text x="700" y="58" text-anchor="middle" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="700" fill="#f4f1ff">FIG STUDIO</text>
-  <text x="700" y="82" text-anchor="middle" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="13" letter-spacing="1.5" fill="#9d99bd">从设计稿到前端交付</text>
+  <text x="700" y="58" text-anchor="middle" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="700" fill="#f4f1ff">HANDOFF</text>
+  <text x="700" y="82" text-anchor="middle" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="13" letter-spacing="1.5" fill="#9d99bd">UI 设计到前端交付</text>
   <circle cx="700" cy="114" r="5" fill="#22d3ee"><animate attributeName="r" values="4;8;4" dur="2.4s" repeatCount="indefinite"/></circle>
 </svg>

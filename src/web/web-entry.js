@@ -335,7 +335,7 @@ function exportZip() {
     '  outline.txt   —— 完整节点树（含绝对坐标）',
     '',
     '说明：',
-    '  本 zip 由「Figma 解析工作台 · 在线体验版」在浏览器里生成，',
+    '  本 zip 由「Handoff · 在线体验版」在浏览器里生成，',
     '  解析全程没有上传服务器。',
     ''
   ].join('\n'));
@@ -381,7 +381,7 @@ function parseFile(file) {
           at: new Date().toISOString()
         };
         window.__FIG_LAST_ERROR__ = info;
-        try { console.error('[fig-studio] parse failed', info); } catch (e2) { }
+        try { console.error('[Handoff] parse failed', info); } catch (e2) { }
         const err = new Error(info.message);
         err.stage = stage;
         err.__figDiag = info;

@@ -1,6 +1,6 @@
 ﻿# 卸载：删除快捷方式和安装目录（不会删除你的 .fig 文件）
 $ErrorActionPreference = 'SilentlyContinue'
-$product = 'Figma解析工作台'
+$product = 'Handoff'
 
 $targets = @(
     (Join-Path ([Environment]::GetFolderPath('Desktop')) ($product + '.lnk')),

@@ -6,9 +6,9 @@
  *
  * 流程：
  *   1. scripts/bundle.js 把应用和前端资源打成 build/app.cjs
- *   2. node --build-sea 生成 build/fig-studio.exe（控制台程序）
+ *   2. node --build-sea 生成 build/handoff.exe（控制台程序）
  *   3. 画一个图标（纯 JS 画 RGBA → ICO），生成 C# 启动器源码
- *   4. 用系统自带 csc.exe 把 fig-studio.exe 作为资源嵌进启动器，
+ *   4. 用系统自带 csc.exe 把 handoff.exe 作为资源嵌进启动器，
  *      编译成 GUI 程序（无控制台窗口）
  *
  * 只依赖本机 Node 22+ 和 Windows 自带的 .NET Framework 4.x 编译器，
@@ -25,7 +25,7 @@ const ROOT = path.join(__dirname, '..');
 const BUILD = path.join(ROOT, 'build');
 const WEBVIEW2 = path.join(ROOT, 'vendor', 'webview2');
 const DIST = path.join(ROOT, 'dist');
-const PRODUCT = 'Figma解析工作台';
+const PRODUCT = 'Handoff';
 const VERSION = require(path.join(ROOT, 'package.json')).version;
 const CSC = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
 
@@ -82,11 +82,13 @@ function buildIcon(file) {
       set(x, y, Math.round(139 - t * 55), Math.round(92 - t * 20), Math.round(246 + t * 9), 255);
     }
   }
-  /* 白色大写 F */
-  const F = { x: 78, y: 60, w: 26, h: 136, bar1: 74, bar2: 56, barW: 74, barH: 24, y2: 146 };
-  for (let y = F.y; y < F.y + F.h; y++) for (let x = F.x; x < F.x + F.w; x++) set(x, y, 255, 255, 255, 255);
-  for (let y = F.y; y < F.y + F.barH; y++) for (let x = F.x; x < F.x + F.barW; x++) set(x, y, 255, 255, 255, 255);
-  for (let y = F.y2; y < F.y2 + F.barH; y++) for (let x = F.x; x < F.x + F.bar2; x++) set(x, y, 255, 255, 255, 255);
+  /* 白色大写 H */
+  const H = { x1: 78, x2: 152, y: 60, w: 26, h: 136, barY: 115, barH: 26 };
+  for (let y = H.y; y < H.y + H.h; y++) {
+    for (let x = H.x1; x < H.x1 + H.w; x++) set(x, y, 255, 255, 255, 255);
+    for (let x = H.x2; x < H.x2 + H.w; x++) set(x, y, 255, 255, 255, 255);
+  }
+  for (let y = H.barY; y < H.barY + H.barH; y++) for (let x = H.x1; x < H.x2 + H.w; x++) set(x, y, 255, 255, 255, 255);
 
   /* BMP 格式 ICO（csc 对带 PNG 的 ico 支持不稳，BMP 最保险） */
   const xorSize = S * S * 4;

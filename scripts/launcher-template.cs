@@ -468,7 +468,7 @@ class Launcher
                 }
                 catch { }
                 WebClient wc = new WebClient();
-                wc.Headers.Add("User-Agent", "fig-studio launcher");
+                wc.Headers.Add("User-Agent", "Handoff launcher");
                 wc.DownloadFileAsync(new Uri("https://go.microsoft.com/fwlink/p/?LinkId=2124703"), setup);
                 DateTime end = DateTime.UtcNow.AddMinutes(4);
                 while (wc.IsBusy && DateTime.UtcNow < end)

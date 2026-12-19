@@ -1,34 +1,34 @@
 <div align="center">
 
 <a href="https://fig.zhaokening.ccwu.cc/">
-  <img src="docs/readme/hero.svg" width="100%" alt="FIG STUDIO — Figma .fig 解析工作台，从设计稿到前端交付">
+  <img src="docs/readme/hero.svg" width="100%" alt="HANDOFF — UI 设计到前端交付工作台">
 </a>
 
 <br>
 
 <a href="https://fig.zhaokening.ccwu.cc/"><img src="https://img.shields.io/website?down_message=offline&label=WEBSITE&logo=googlechrome&style=for-the-badge&up_color=7C5CFF&up_message=ONLINE&url=https%3A%2F%2Ffig.zhaokening.ccwu.cc%2F" alt="Website status"></a>
-<a href="https://github.com/U1s1-king/fig-studio/releases"><img src="https://img.shields.io/github/v/release/U1s1-king/fig-studio?style=for-the-badge&logo=github&label=RELEASE&color=1ED760" alt="Latest release"></a>
-<a href="https://github.com/U1s1-king/fig-studio"><img src="https://img.shields.io/github/stars/U1s1-king/fig-studio?style=for-the-badge&logo=github&label=STARS&color=7C5CFF" alt="GitHub stars"></a>
-<a href="https://github.com/U1s1-king/fig-studio/forks"><img src="https://img.shields.io/github/forks/U1s1-king/fig-studio?style=for-the-badge&logo=git&label=FORKS&color=22D3EE" alt="GitHub forks"></a>
+<a href="https://github.com/U1s1-king/handoff/releases"><img src="https://img.shields.io/github/v/release/U1s1-king/handoff?style=for-the-badge&logo=github&label=RELEASE&color=1ED760" alt="Latest release"></a>
+<a href="https://github.com/U1s1-king/handoff"><img src="https://img.shields.io/github/stars/U1s1-king/handoff?style=for-the-badge&logo=github&label=STARS&color=7C5CFF" alt="GitHub stars"></a>
+<a href="https://github.com/U1s1-king/handoff/forks"><img src="https://img.shields.io/github/forks/U1s1-king/handoff?style=for-the-badge&logo=git&label=FORKS&color=22D3EE" alt="GitHub forks"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-7C5CFF?style=for-the-badge" alt="License MIT"></a>
-<a href="https://github.com/U1s1-king/fig-studio/releases"><img src="https://img.shields.io/badge/PLATFORM-Windows%2010%2F11%20x64-22D3EE?style=for-the-badge&logo=windows&logoColor=white" alt="Platform"></a>
+<a href="https://github.com/U1s1-king/handoff/releases"><img src="https://img.shields.io/badge/PLATFORM-Windows%2010%2F11%20x64-22D3EE?style=for-the-badge&logo=windows&logoColor=white" alt="Platform"></a>
 
 <br><br>
 
-# FIG STUDIO
+# HANDOFF
 
-**Figma `.fig` 解析工作台 · 从设计稿到前端交付**
+**UI 设计到前端交付工作台**
 
 把 Figma 本地保存的 **`.fig`** 拖进界面，一键得到设计标准、页面 / 画板 / 组件 / 文案、高保真预览、原型播放，以及可直接开工的「全局总览 + 每页标准 + 多栈提示词」交付包。
 
-<a href="https://fig.zhaokening.ccwu.cc/"><img src="https://img.shields.io/badge/ENTER_THE_STUDIO-fig.zhaokening.ccwu.cc-7C5CFF?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Open online app"></a>
-<a href="https://github.com/U1s1-king/fig-studio/releases"><img src="https://img.shields.io/badge/DOWNLOAD_WINDOWS-v1.9.1-1ED760?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
+<a href="https://fig.zhaokening.ccwu.cc/"><img src="https://img.shields.io/badge/ENTER_HANDOFF-fig.zhaokening.ccwu.cc-7C5CFF?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Open online app"></a>
+<a href="https://github.com/U1s1-king/handoff/releases"><img src="https://img.shields.io/badge/DOWNLOAD_WINDOWS-v2.0.0-1ED760?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
 
 <br>
 
 <sub>QUICK NAVIGATION</sub>
 
-[工具定位](#01--工具定位) · [能提供什么](#02--能提供什么) · [内置交付模板](#03--内置交付模板) · [原型播放与动效](#原型播放与动效) · [技术栈](#技术栈) · [Releases](https://github.com/U1s1-king/fig-studio/releases) · [在线体验](https://fig.zhaokening.ccwu.cc/)
+[工具定位](#01--工具定位) · [能提供什么](#02--能提供什么) · [内置交付模板](#03--内置交付模板) · [原型播放与动效](#原型播放与动效) · [技术栈](#技术栈) · [Releases](https://github.com/U1s1-king/handoff/releases) · [在线体验](https://fig.zhaokening.ccwu.cc/)
 
 </div>
 
@@ -42,7 +42,7 @@
 
 <div align="center">
 
-**fig-studio 不是 Figma 的替代品，而是「UI 设计 → 前端交付」之间的工作台。**
+**Handoff 不是 Figma 的替代品，而是「UI 设计 → 前端交付」之间的工作台。**
 
 把零散的 `.fig` 设计稿整理成前端真正能用的事实源和任务说明。
 
@@ -160,7 +160,7 @@
 
 ## 项目简介
 
-**fig-studio（Figma 解析工作台）** 是一个本地优先的 `.fig` 设计文件工具链，两种形态共用同一套解码 / 分析 / 渲染代码：
+**Handoff（UI 设计到前端交付工作台）** 是一个本地优先的 `.fig` 设计文件工具链，两种形态共用同一套解码 / 分析 / 渲染代码：
 
 | 形态 | 说明 |
 | --- | --- |
@@ -169,7 +169,7 @@
 
 桌面版全程离线：文件只在本机解析，不上传、不需要 Figma 账号、不联网。在线版只需第一次加载网页，`.fig` 也只在浏览器内存里解析、不上传。
 
-当前版本：**v1.9.1**（见 [Releases](https://github.com/U1s1-king/fig-studio/releases)）。
+当前版本：**v2.0.0**（见 [Releases](https://github.com/U1s1-king/handoff/releases)）。
 
 > 原型播放的已知边界：交互组件状态切换（`SWAP_STATE` / Change to）、变量与条件动作暂不支持；Smart Animate 暂按溶解转场降级处理；`SCROLL_TO` 目前直接定位，不做滚动补间动画。交付模板里的颜色来自页面可见填充 / 描边 / 渐变色，组件内部文案与颜色以设计稿和组件页面为准。
 
@@ -232,7 +232,7 @@
 ## 🌐 在线体验版（纯浏览器解析）
 
 > 地址：**https://fig.zhaokening.ccwu.cc** （自定义域名）
-> 备用：https://fig-studio.pages.dev （Cloudflare Pages 默认域名）
+> 备用（旧 Pages 项目地址仍保留）：https://fig-studio.pages.dev
 
 在线版和桌面版功能基本一致（高保真渲染是桌面版专属功能），只是把**解码 / 提炼 / 渲染全部搬进了浏览器**：
 
@@ -259,7 +259,7 @@
 
 ### 方式 A：单文件 exe
 
-从 [Releases](https://github.com/U1s1-king/fig-studio/releases) 下载 `Figma解析工作台-v*.exe`（就是**一个 exe**，不需要 zip、不需要安装包），双击 → 直接打开无边框窗口，把 `.fig` 拖进去即可。
+从 [Releases](https://github.com/U1s1-king/handoff/releases) 下载 `Handoff-v*.exe`（就是**一个 exe**，不需要 zip、不需要安装包），双击 → 直接打开无边框窗口，把 `.fig` 拖进去即可。
 
 - 首次运行如果系统缺少 WebView2 运行时，程序会**自动联网下载安装**（约 2MB，微软官方引导包），不需要你手动准备环境
 - 没网络/安装失败时自动回退到 Edge 应用窗口，功能不受影响
@@ -273,12 +273,12 @@
 - 首次启动会在 exe 旁边解压一个 `.runtime\` 目录（内部运行时约 130 MB：node.exe + 应用 + OpenPencil 引擎 + 字体/WASM），之后直接启动（首次解压需要几秒）；删掉它会自动重建
 - 不需要安装 Node、不需要联网、不需要管理员权限
 - 解析结果默认输出到：`<exe 所在目录>\解析结果\<文件名>_解析\`
-  - 外层目录的 `启动Figma解析工作台.lnk` 会带上 `--out`，把结果统一放到外层的 `解析结果\`
-  - 用 `安装到开始菜单.cmd` 安装后，快捷方式默认输出到 `文档\Figma解析结果\`
+  - 外层目录的 `Handoff` 快捷方式会带上 `--out`，把结果统一放到外层的 `解析结果\`
+  - 用 `安装到开始菜单.cmd` 安装后，快捷方式默认输出到 `文档\Handoff结果\`
 
 ### 方式 B：安装到桌面 / 开始菜单
 
-双击 **`安装到开始菜单.cmd`**：会把 exe 复制到 `%LOCALAPPDATA%\Programs\Figma解析工作台\`，并在桌面和开始菜单创建「Figma解析工作台」快捷方式（当前用户，不需要管理员）。
+双击 **`安装到开始菜单.cmd`**：会把 exe 复制到 `%LOCALAPPDATA%\Programs\Handoff\`，并在桌面和开始菜单创建「Handoff」快捷方式（当前用户，不需要管理员）。
 
 卸载：双击 **`卸载.cmd`**（只删程序，不碰你的 `.fig`）。
 
@@ -287,7 +287,7 @@
 需要 Node.js 22+（用到内置 zstd 解压）：
 
 ```powershell
-cd fig-studio
+cd handoff
 node src/server.js               # 打开 http://127.0.0.1:7788
 node src/server.js --port 8899   # 换端口（被占用会自动顺延）
 node src/server.js --out "D:\我的解析输出"
@@ -371,7 +371,7 @@ npm run build
 # 等价于 node scripts/build.js
 ```
 
-产物：`dist\Figma解析工作台.exe`（约 54 MB，单文件，内含 Node 运行时 + 前端资源 + 内置图标）。
+产物：`dist\Handoff.exe`（约 54 MB，单文件，内含 Node 运行时 + 前端资源 + 内置图标）。
 
 打包原理（不需要联网、不需要 npm install）：
 
@@ -404,7 +404,7 @@ $env:CLOUDFLARE_ACCOUNT_ID = "你的账号 ID"
 npm run web:deploy
 ```
 
-脚本会创建/复用 `fig-studio` 项目，把 `web-dist/` 直接上传，输出 `https://fig-studio.pages.dev`。
+脚本默认沿用旧的 Pages 项目名 `fig-studio`（保留现有域名与备用地址），把 `web-dist/` 直接上传，输出 `https://fig-studio.pages.dev`。
 也可以把 `web-dist/` 扔到任何静态托管（Netlify / Vercel / 自己的 Nginx）。
 
 浏览器端技术点：ZIP 用自写解析器、deflate 用 [fflate](https://github.com/101arrowz/fflate)、zstd 用 [fzstd](https://github.com/101arrowz/fzstd)、Kiwi 用 kiwi-schema 的浏览器可用构建，全部内联进一个 `web-bundle.js`（约 210 KB），无外部依赖、无 CDN。
@@ -480,8 +480,8 @@ node src/cli/analyze.js "D:\输出目录"
 ## 九、目录结构
 
 ```
-fig-studio/
-├─ dist/                         构建产物（Figma解析工作台.exe）
+handoff/
+├─ dist/                         构建产物（Handoff.exe）
 ├─ src/
 │  ├─ server.js                  本地服务：上传/解析/预览/导出
 │  ├─ lib/
@@ -577,7 +577,7 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 看 exe 目录下 `.runtime\server.log` 和 `.runtime\launcher.log`；也可以手动把 `http://127.0.0.1:7788/` 粘到浏览器。
 
 **Q：exe 多大？为什么还要解压 `.runtime`？**
-v1.9.1 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：Node 运行时、应用 `app.cjs`、OpenPencil 渲染引擎 + WASM + 字体。首次启动解压到 `.runtime\`（约 130 MB）。不想带运行时可以用源码方式跑 `node src/server.js`。
+v2.0.0 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：Node 运行时、应用 `app.cjs`、OpenPencil 渲染引擎 + WASM + 字体。首次启动解压到 `.runtime\`（约 130 MB）。不想带运行时可以用源码方式跑 `node src/server.js`。
 
 **Q：`.runtime` 能删吗？**
 能。删掉后下次启动会重新解压（几秒）。
@@ -601,7 +601,7 @@ v1.9.1 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：
 
 ## 十三、许可
 
-- 本项目代码：[MIT](LICENSE) © 2026 fig-studio contributors，可自由使用/修改/分发
+- 本项目代码：[MIT](LICENSE) © 2026 Handoff contributors，可自由使用/修改/分发
 - 第三方：[kiwi-schema](https://github.com/nicbarker/kiwi-schema)（MIT）见 `vendor/kiwi-schema/`；[fflate](https://github.com/101arrowz/fflate)、[fzstd](https://github.com/101arrowz/fzstd)（MIT）见 `vendor/web-libs/`
 - 高保真渲染：[OpenPencil](https://github.com/open-pencil/open-pencil) 0.18.0（MIT，© Danila Poyarkov and OpenPencil contributors）见 `vendor/openpencil/`（含打包来源与第三方许可清单 `NOTICE.md`、`licenses/`）
 - 桌面运行时内含 Node.js（MIT）与 Microsoft WebView2 SDK（见 `vendor/webview2/`）
@@ -610,7 +610,7 @@ v1.9.1 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：
 
 <div align="center">
 
-<img src="docs/readme/footer.svg" width="100%" alt="FIG STUDIO — built for design and code">
+<img src="docs/readme/footer.svg" width="100%" alt="HANDOFF — built for design and code">
 
 <sub>BUILT FOR DESIGN → CODE</sub>
 

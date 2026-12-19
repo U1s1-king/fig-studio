@@ -2,7 +2,7 @@
 chcp 65001 >nul
 setlocal
 rem ============================================================
-rem  Build single-file exe: dist\Figma解析工作台.exe
+rem  Build single-file exe: dist\Handoff.exe
 rem  Requires Node.js 22+ and Windows .NET Framework 4.x (built in).
 rem  NOTE: keep this file ASCII-only (cmd.exe ANSI parsing issue).
 rem ============================================================
@@ -23,5 +23,5 @@ if errorlevel 1 (
 )
 "%NODE%" "%HERE%scripts\build.js"
 echo.
-echo   Done. Output: dist\Figma解析工作台.exe
+echo   Done. Output: dist\Handoff.exe
 pause

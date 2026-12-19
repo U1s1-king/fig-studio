@@ -1,7 +1,7 @@
 # OpenPencil engine (vendored)
 
 `op-cli.mjs` in this folder is a bundled build of the [OpenPencil](https://github.com/open-pencil/open-pencil)
-headless CLI (`@open-pencil/cli` 0.18.0), used by fig-studio's desktop build for **high-fidelity
+headless CLI (`@open-pencil/cli` 0.18.0), used by Handoff's desktop build for **high-fidelity
 `.fig` rendering** (Skia / CanvasKit).
 
 - OpenPencil is licensed under the MIT License — see `LICENSE-OpenPencil.txt`
@@ -32,4 +32,4 @@ The desktop launcher embeds `node.exe`, our `app.cjs`, this engine, and its asse
 exe; `src/server.js` spawns `node.exe op-cli.mjs export ...` to render frames (PNG/SVG/PDF/…)
 with OpenPencil's Skia renderer.
 
-fig-studio itself is MIT licensed; see the repository `LICENSE`.
+Handoff itself is MIT licensed; see the repository `LICENSE`.

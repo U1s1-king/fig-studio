@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* ============================================================
- * gui/server.js —— Figma .fig 解析工作台（本地 Web 界面）
+ * gui/server.js —— Handoff · UI 设计到前端交付工作台（本地 Web 界面）
  * ------------------------------------------------------------
  * 零第三方依赖：只用 Node 内置模块 + 项目里已有的 kiwi-schema。
  *
@@ -659,7 +659,7 @@ function listenWithFallback(port, attempt) {
       }
     }
     console.log('');
-    console.log('  🎨 Figma .fig 解析工作台');
+    console.log('  🎨 Handoff');
     console.log('  ────────────────────────────────');
     console.log('  地址：' + openUrl);
     console.log('  输出：' + ARGS.outDir);

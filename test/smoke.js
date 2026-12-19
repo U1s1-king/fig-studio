@@ -46,7 +46,7 @@ function findSample() {
   return null;
 }
 
-console.log('fig-studio 冒烟测试');
+console.log('Handoff 冒烟测试');
 console.log('  仓库：' + ROOT);
 
 ok('模块加载（含 vendor/kiwi-schema）', () => {

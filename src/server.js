@@ -40,9 +40,42 @@ const analyzeLib = require('./lib/analyze.js');
 const fd = require('./lib/fig-decode.js');
 const handoffLib = require('./lib/handoff.js');
 
+/* ---------- 用户配置 / 输出目录 ---------- */
+const CONFIG_DIR = path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'Handoff');
+const CONFIG_FILE = path.join(CONFIG_DIR, 'settings.json');
+function loadSettings() {
+  try { return JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) || {}; } catch (e) { return {}; }
+}
+function saveSettings(s) {
+  try { fs.mkdirSync(CONFIG_DIR, { recursive: true }); fs.writeFileSync(CONFIG_FILE, JSON.stringify(s, null, 2), 'utf8'); } catch (e) { /* 配置写不进去不影响本次使用 */ }
+}
+function userDocumentsDir() {
+  const home = os.homedir();
+  /* Windows 的「文档」可能被用户重定向到其它盘 / OneDrive，优先问系统真实路径 */
+  if (process.platform === 'win32') {
+    try {
+      const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', "[Console]::Out.Write([Environment]::GetFolderPath('MyDocuments'))"], { encoding: 'utf8', timeout: 8000 });
+      const p = String(r.stdout || '').trim();
+      if (p && fs.existsSync(p)) return p;
+    } catch (e) { /* 回退到常规候选路径 */ }
+  }
+  const cands = [];
+  if (process.env.OneDrive) cands.push(path.join(process.env.OneDrive, 'Documents'));
+  if (process.env.OneDriveCommercial) cands.push(path.join(process.env.OneDriveCommercial, 'Documents'));
+  cands.push(path.join(home, 'Documents'), path.join(home, '文档'), home);
+  for (const c of cands) { try { if (fs.existsSync(c)) return c; } catch (e) { } }
+  return home;
+}
+function defaultOutputDir() {
+  /* 跟着用户设备走：默认放「文档\Handoff\解析结果」，不再写 exe 所在目录（Program Files 可能无权限） */
+  return path.join(userDocumentsDir(), 'Handoff', '解析结果');
+}
+const DEFAULT_OUT_DIR = defaultOutputDir();
+
 /* ---------- 参数 ---------- */
 function parseArgs(argv) {
-  const out = { port: 7788, outDir: path.join(APP_ROOT, '解析结果'), open: true, fig: null, portFile: '' };
+  const saved = loadSettings();
+  const out = { port: 7788, outDir: (saved && typeof saved.outDir === 'string' && saved.outDir.trim()) ? path.resolve(saved.outDir.trim()) : DEFAULT_OUT_DIR, open: true, fig: null, portFile: '' };
   const start = 2; /* node: [node, script, ...args]；SEA: [exe, exe, ...args] */
   for (let i = start; i < argv.length; i++) {
     const a = argv[i];
@@ -58,6 +91,39 @@ const ARGS = parseArgs(process.argv);
 /* 由无边框启动器传入：不自己开浏览器，改为把监听地址写到文件里交给启动器 */
 const SHELL_MODE = !!process.env.FIG_SHELL || !!ARGS.portFile;
 const PORT_FILE = ARGS.portFile || process.env.FIG_PORT_FILE || '';
+
+/* 更新输出目录：写用户配置、更新当前所有已解析任务的导出目录 */
+function setOutputDir(dir) {
+  const raw = String(dir == null ? '' : dir).trim().replace(/^"(.*)"$/, '$1');
+  if (!raw) throw new Error('输出目录不能为空');
+  const abs = path.resolve(raw);
+  fs.mkdirSync(abs, { recursive: true });
+  ARGS.outDir = abs;
+  const s = loadSettings();
+  s.outDir = abs;
+  saveSettings(s);
+  for (const job of jobs.values()) {
+    if (job.doc && job.doc.fileName) job.exportDir = path.join(abs, safeName(job.doc.fileName) + '_解析');
+  }
+  return abs;
+}
+
+/* 桌面版：弹出系统文件夹选择框，返回选中的目录（取消返回空） */
+function pickOutputDir() {
+  if (process.platform !== 'win32') throw new Error('当前系统不支持文件夹选择框，请直接填写路径');
+  const ps = [
+    'Add-Type -AssemblyName System.Windows.Forms',
+    '$owner = New-Object System.Windows.Forms.Form',
+    '$owner.TopMost = $true; $owner.ShowInTaskbar = $false; $owner.WindowState = "Minimized"',
+    '$dlg = New-Object System.Windows.Forms.FolderBrowserDialog',
+    '$dlg.Description = "选择 Handoff 输出目录"',
+    '$dlg.ShowNewFolderButton = $true',
+    'if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dlg.SelectedPath) }',
+    '$owner.Dispose()'
+  ].join('; ');
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-STA', '-Command', ps], { encoding: 'utf8', timeout: 600000 });
+  return String(r.stdout || '').trim();
+}
 
 /* ---------- OpenPencil 高保真渲染（桌面版运行时自带） ---------- */
 const OP_DIR = path.join(RUN_DIR, 'op');
@@ -599,10 +665,28 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && p === '/api/config') {
-      return json(res, 200, { outputDir: ARGS.outDir, appRoot: APP_ROOT, version: 1 });
+      return json(res, 200, { outputDir: ARGS.outDir, defaultOutputDir: DEFAULT_OUT_DIR, configFile: CONFIG_FILE, appRoot: APP_ROOT, version: 2 });
     }
     if (req.method === 'GET' && p === '/api/jobs') {
       return json(res, 200, [...jobs.values()].map(j => ({ id: j.id, name: j.name, stage: j.stage, elapsedMs: j.elapsedMs })));
+    }
+    if (req.method === 'POST' && p === '/api/settings/output') {
+      try {
+        const raw = await readBody(req, 1024 * 1024);
+        const body = raw && raw.length ? JSON.parse(raw.toString('utf8')) : {};
+        const dir = setOutputDir(body.dir);
+        return json(res, 200, { ok: true, dir });
+      } catch (e) {
+        return json(res, 400, { error: '设置输出目录失败：' + e.message });
+      }
+    }
+    if (req.method === 'POST' && p === '/api/settings/pick-output') {
+      try {
+        const dir = pickOutputDir();
+        return json(res, 200, { ok: !!dir, canceled: !dir, dir });
+      } catch (e) {
+        return json(res, 500, { error: '打开文件夹选择框失败：' + e.message });
+      }
     }
     if (req.method === 'POST' && p === '/api/open-output') {
       ensureDir(ARGS.outDir);

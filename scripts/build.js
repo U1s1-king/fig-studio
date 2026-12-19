@@ -27,6 +27,7 @@ const WEBVIEW2 = path.join(ROOT, 'vendor', 'webview2');
 const DIST = path.join(ROOT, 'dist');
 const PRODUCT = 'Handoff';
 const VERSION = require(path.join(ROOT, 'package.json')).version;
+const ICON_FILE = path.join(ROOT, 'assets', 'app.ico');
 const CSC = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
 
 function log(msg) { console.log('[build] ' + msg); }
@@ -64,6 +65,8 @@ log('运行时包 ' + (runnerSize / 1048576).toFixed(1) + ' MB，版本指纹 ' 
 
 /* ---------- 3. 画图标（纯 JS 栅格化 → ICO/BMP） ---------- */
 function buildIcon(file) {
+  /* 优先使用 assets/app.ico（由 assets/icon.svg 渲染的多尺寸图标） */
+  if (fs.existsSync(ICON_FILE)) { fs.copyFileSync(ICON_FILE, file); return; }
   const S = 256;
   const px = new Uint8Array(S * S * 4); /* RGBA，用于判断，最后写 BGRA */
   function set(x, y, r, g, b, a) {

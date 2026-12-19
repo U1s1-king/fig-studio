@@ -467,3 +467,10 @@ body.player-open { overflow: hidden; }
 /* 播放视口不显示原生滚动条，避免占用画面宽度 */
 .p-viewport { scrollbar-width: none; -ms-overflow-style: none; }
 .p-viewport::-webkit-scrollbar { width: 0; height: 0; }
+
+/* 输出目录设置 */
+.outdir-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.outdir-input { flex: 1; min-width: 240px; background: #0f0f14; border: 1px solid #2a2a36; border-radius: 8px; color: #e8e8ea; padding: 7px 10px; font-size: 12px; outline: none; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.outdir-input:focus { border-color: #8b5cf680; }
+.outdir-input:disabled { opacity: .6; }
+.outdir-note { margin-top: 8px; color: var(--muted); font-size: 11.5px; line-height: 1.6; }

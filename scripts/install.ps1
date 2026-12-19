@@ -1,4 +1,4 @@
-﻿# 安装到当前用户（不需要管理员权限）
+# 安装到当前用户（不需要管理员权限）
 # 1) 把单文件 exe 复制到 %LOCALAPPDATA%\Programs\Handoff\
 # 2) 在桌面和开始菜单创建快捷方式
 $ErrorActionPreference = 'Stop'
@@ -19,8 +19,8 @@ New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
 $targetExe = Join-Path $targetDir ($product + '.exe')
 Copy-Item -LiteralPath $exe -Destination $targetExe -Force
 
-# 快捷方式把导出目录放到「文档\Handoff结果」，避免藏在程序目录里
-$outDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Handoff结果'
+# 输出目录由程序自己管理：默认「文档\Handoff\解析结果」，用户可在界面里改并记住
+$outDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Handoff\解析结果'
 $shell = New-Object -ComObject WScript.Shell
 $targets = @(
     (Join-Path ([Environment]::GetFolderPath('Desktop')) ($product + '.lnk')),
@@ -31,7 +31,7 @@ foreach ($lnk in $targets) {
     if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
     $sc = $shell.CreateShortcut($lnk)
     $sc.TargetPath = $targetExe
-    $sc.Arguments = '--out "' + $outDir + '"'
+    $sc.Arguments = ''
     $sc.WorkingDirectory = $targetDir
     $sc.IconLocation = $targetExe + ',0'
     $sc.Description = 'UI 设计到前端交付：解析 Figma .fig、设计标准、原型播放与交付模板'

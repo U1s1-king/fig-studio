@@ -1,6 +1,6 @@
 {
   "name": "handoff",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "Handoff：UI 设计到前端交付工作台——解析 .fig、设计标准、原型播放、全局/页面交付模板与多栈提示词",
   "main": "src/server.js",

@@ -404,11 +404,36 @@ async function exportAll() {
     }).then(x => x.json());
     if (r.error) return toast(r.error, true);
     state.outputDir = r.dir;
+    if (state.data) state.data.outputDir = r.dir;
     $('#outDirText').textContent = r.dir;
     toast('已导出到：' + r.dir, false, '打开文件夹', async () => {
       await fetch(jobBase() + '/open', { method: 'POST' });
     });
   } catch (e) { toast('导出失败：' + e.message, true); }
+}
+
+/* 修改输出目录（桌面版）：写服务端配置并更新当前任务的导出子目录 */
+async function saveOutputDir(dir) {
+  if (LOCAL) return toast('在线版没有本地输出目录，请用「导出全部」下载 zip', true);
+  const v = String(dir == null ? '' : dir).trim();
+  if (!v) return toast('输出目录不能为空', true);
+  try {
+    const r = await fetch('/api/settings/output', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dir: v })
+    }).then(x => x.json());
+    if (r.error) return toast(r.error, true);
+    const old = (state.data && state.data.outputDir) || state.outputDir || '';
+    const seg = old.split(/[\\/]/).filter(Boolean).pop() || '';
+    const sep = r.dir.indexOf('\\') >= 0 ? '\\' : '/';
+    state.outputDir = r.dir;
+    if (state.data) state.data.outputDir = r.dir + (seg ? sep + seg : '');
+    const el = $('#outDirText');
+    if (el) el.textContent = state.data ? state.data.outputDir : r.dir;
+    toast('输出目录已改为：' + (state.data ? state.data.outputDir : r.dir));
+    if (state.tab === 'raw') render();
+    return r.dir;
+  } catch (e) { toast('保存输出目录失败：' + e.message, true); return null; }
 }
 
 /* ---------------- 内容渲染 ---------------- */
@@ -1103,8 +1128,16 @@ function renderRaw() {
   }
   html += '<div id="rawPreview"></div>';
   html += '<div class="section-title"><h2>输出目录</h2></div><div class="panel dim" style="padding:14px 16px;font-size:12.5px">' +
-    '点右上角“导出全部”会把上面所有数据、交付模板、全部图片、稿子自带的整页截图、一个可双击打开的 <code>预览.html</code> 一起写到：<br><code>' +
-    esc(state.data.outputDir || state.outputDir) + '</code></div>';
+    '点右上角“导出全部”会把上面所有数据、交付模板、全部图片、稿子自带的整页截图、一个可双击打开的 <code>预览.html</code> 一起写到下面这个目录（每份稿子会建一个子目录）。' +
+    '<div class="outdir-row">' +
+    '<input class="outdir-input" id="outDirInput" spellcheck="false" value="' + esc(state.data.outputDir || state.outputDir) + '"' + (LOCAL ? ' disabled' : '') + '>' +
+    (LOCAL ? '' : '<button class="btn tiny ghost" data-act="pick-out">选择文件夹…</button>' +
+      '<button class="btn tiny ghost" data-act="save-out">保存</button>' +
+      '<button class="btn tiny ghost" data-act="open-out">打开</button>') +
+    '</div>' +
+    (LOCAL ? '<div class="outdir-note">在线版没有本地输出目录，请用右上角「导出全部」下载 zip。</div>'
+      : '<div class="outdir-note">默认在「文档\\Handoff\\解析结果」，也可以改成任意目录；更改后会自动记住，下次启动继续使用。</div>') +
+    '</div>';
   return html;
 }
 
@@ -1129,6 +1162,30 @@ async function onContentClick(e) {
   if (act) {
     const a = act.getAttribute('data-act');
     if (a === 'export') return exportAll();
+    if (a === 'save-out') {
+      const inp = document.getElementById('outDirInput');
+      return saveOutputDir(inp ? inp.value : '');
+    }
+    if (a === 'pick-out') {
+      if (LOCAL) return toast('在线版没有本地输出目录', true);
+      try {
+        const r = await fetch('/api/settings/pick-output', { method: 'POST' }).then(x => x.json());
+        if (r.error) return toast(r.error, true);
+        if (r.canceled || !r.dir) return;
+        const inp = document.getElementById('outDirInput');
+        if (inp) inp.value = r.dir;
+        await saveOutputDir(r.dir);
+      } catch (e) { toast('选择文件夹失败：' + e.message, true); }
+      return;
+    }
+    if (a === 'open-out') {
+      if (LOCAL) return toast('在线版没有本地输出目录', true);
+      try {
+        const r = await fetch('/api/open-output', { method: 'POST' }).then(x => x.json());
+        toast(r.ok ? '已打开：' + r.dir : '打不开文件夹，路径：' + r.dir);
+      } catch (e) { toast('打开失败', true); }
+      return;
+    }
     if (a === 'preview-all') return setTab('preview');
     if (a === 'edit-undo') return editUndo();
     if (a === 'edit-redo') return editRedo();

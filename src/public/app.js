@@ -2158,6 +2158,10 @@ function playerBuildLayer(frame, scale, opts) {
   const geo = playerFrameUsesGeo(frame, scrollable, opts) ? playerBuildGeo(frame, scale) : null;
   const useGeo = !!geo;
 
+  /* 热区必须跟随“当前正在显示的画面”：
+     - 高保真 PNG 还没加载完时，用户看到的是近似渲染 iframe，此时用 iframe 自己的 DOM 热区（和网页版一致）；
+     - 高保真 PNG onload 后再同时切到几何热区，避免加载期间近似画面与 .fig 几何不一致导致热区偏移。
+     之前一进入播放就启用 p-geo-mode，若 OP 渲染较慢（首次几秒到几十秒），点击会落到错位的热区上。 */
   let hq = null;
   if (frame.kind === 'image' && frame.image) {
     hq = document.createElement('img');
@@ -2168,9 +2172,13 @@ function playerBuildLayer(frame, scale, opts) {
       wrap.classList.remove('p-hq-on');
       wrap.classList.remove('p-geo-mode');
     };
-    hq.src = imgUrl(frame.image);
+    hq.onload = function () {
+      if (!hq.parentNode) return;
+      wrap.classList.add('p-hq-on');
+      if (geo) wrap.classList.add('p-geo-mode');
+    };
     wrap.appendChild(hq);
-    wrap.classList.add('p-hq-on');
+    hq.src = imgUrl(frame.image);
   } else if (!LOCAL && state.opAvailable && !scrollable && !opts.noHq) {
     hq = document.createElement('img');
     hq.className = 'p-hq';
@@ -2183,7 +2191,11 @@ function playerBuildLayer(frame, scale, opts) {
         wrap.classList.remove('p-geo-mode');
         return;
       }
-      hq.onload = function () { if (hq.parentNode) wrap.classList.add('p-hq-on'); };
+      hq.onload = function () {
+        if (!hq.parentNode) return;
+        wrap.classList.add('p-hq-on');
+        if (geo) wrap.classList.add('p-geo-mode');
+      };
       hq.onerror = function () {
         if (hq.parentNode) hq.parentNode.removeChild(hq);
         wrap.classList.remove('p-hq-on');
@@ -2206,7 +2218,6 @@ function playerBuildLayer(frame, scale, opts) {
 
   if (geo) {
     wrap.appendChild(geo);
-    wrap.classList.add('p-geo-mode');
   }
   if (opts.held) wrap.style.pointerEvents = 'none';
   return wrap;

@@ -22,7 +22,7 @@
 把 Figma 本地保存的 **`.fig`** 拖进界面，一键得到设计标准、页面 / 画板 / 组件 / 文案、高保真预览、原型播放，以及可直接开工的「全局总览 + 每页标准 + 多栈提示词」交付包。
 
 <a href="https://fig.zhaokening.ccwu.cc/"><img src="https://img.shields.io/badge/ENTER_THE_STUDIO-fig.zhaokening.ccwu.cc-7C5CFF?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Open online app"></a>
-<a href="https://github.com/U1s1-king/fig-studio/releases"><img src="https://img.shields.io/badge/DOWNLOAD_WINDOWS-v1.9.0-1ED760?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
+<a href="https://github.com/U1s1-king/fig-studio/releases"><img src="https://img.shields.io/badge/DOWNLOAD_WINDOWS-v1.9.1-1ED760?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
 
 <br>
 
@@ -169,7 +169,7 @@
 
 桌面版全程离线：文件只在本机解析，不上传、不需要 Figma 账号、不联网。在线版只需第一次加载网页，`.fig` 也只在浏览器内存里解析、不上传。
 
-当前版本：**v1.9.0**（见 [Releases](https://github.com/U1s1-king/fig-studio/releases)）。
+当前版本：**v1.9.1**（见 [Releases](https://github.com/U1s1-king/fig-studio/releases)）。
 
 > 原型播放的已知边界：交互组件状态切换（`SWAP_STATE` / Change to）、变量与条件动作暂不支持；Smart Animate 暂按溶解转场降级处理；`SCROLL_TO` 目前直接定位，不做滚动补间动画。交付模板里的颜色来自页面可见填充 / 描边 / 渐变色，组件内部文案与颜色以设计稿和组件页面为准。
 
@@ -577,7 +577,7 @@ $env:FIG_TEST_FILE = "D:\test.fig"; npm test
 看 exe 目录下 `.runtime\server.log` 和 `.runtime\launcher.log`；也可以手动把 `http://127.0.0.1:7788/` 粘到浏览器。
 
 **Q：exe 多大？为什么还要解压 `.runtime`？**
-v1.9.0 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：Node 运行时、应用 `app.cjs`、OpenPencil 渲染引擎 + WASM + 字体。首次启动解压到 `.runtime\`（约 130 MB）。不想带运行时可以用源码方式跑 `node src/server.js`。
+v1.9.1 的 exe 约 54 MB，里面压缩了一个 `runtime.zip`（约 47 MB）：Node 运行时、应用 `app.cjs`、OpenPencil 渲染引擎 + WASM + 字体。首次启动解压到 `.runtime\`（约 130 MB）。不想带运行时可以用源码方式跑 `node src/server.js`。
 
 **Q：`.runtime` 能删吗？**
 能。删掉后下次启动会重新解压（几秒）。
